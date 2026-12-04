@@ -11,7 +11,8 @@
 import { BUSINESS } from "@/lib/email";
 import { socialLinks } from "@/lib/social-links";
 
-const C = {
+/** Brand colours (docs/DESIGN.md §2), shared with lib/updates/render.ts. */
+export const C = {
   cream: "#FBF0E4",
   brown: "#4D1808",
   burgundy: "#8B2035",
@@ -21,8 +22,8 @@ const C = {
   line: "#E2DCD3",
   white: "#FFFFFF",
 };
-const SANS = "'DM Sans', Arial, Helvetica, sans-serif";
-const HEAD = "'Fredoka', 'Arial Rounded MT Bold', Arial, Helvetica, sans-serif";
+export const SANS = "'DM Sans', Arial, Helvetica, sans-serif";
+export const HEAD = "'Fredoka', 'Arial Rounded MT Bold', Arial, Helvetica, sans-serif";
 
 export interface EmailParts {
   subject: string;
@@ -30,8 +31,75 @@ export interface EmailParts {
   text: string;
 }
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+interface FrameParams {
+  siteUrl: string;
+  preheader: string;
+  /** The document <title>. */
+  title: string;
+  /** Inner HTML of the white card (already escaped/built by the caller). */
+  cardHtml: string;
+  /** Footer unsubscribe link (welcome/marketing emails only). */
+  unsubscribeUrl?: string;
+}
+
+/**
+ * The outer email: cream page, orange header with the logo, white card, and
+ * the footer with the business address. Every brand email goes through this.
+ */
+export function renderFrame(p: FrameParams): string {
+  const logo = `${p.siteUrl}/brand/email-logo.png`;
+  const host = new URL(p.siteUrl).host.replace(/^www\./, "");
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>${esc(p.title)}</title>
+</head>
+<body style="margin:0;padding:0;background:${C.cream};-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${C.cream};opacity:0;">${esc(p.preheader)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
+<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="${C.cream}" style="background:${C.cream};">
+<tr><td align="center" style="padding:24px 12px;">
+  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+    <tr><td align="center" bgcolor="${C.orange}" style="background:${C.orange};border-radius:24px 24px 0 0;padding:28px 24px;">
+      <img src="${logo}" width="120" height="146" alt="Cozi Handmade" style="display:block;width:120px;height:auto;border:0;outline:none;text-decoration:none;color:${C.milk};font-family:${HEAD};font-size:24px;font-weight:bold;">
+    </td></tr>
+    <tr><td bgcolor="${C.white}" style="background:${C.white};border-radius:0 0 24px 24px;padding:36px 32px 32px 32px;">
+      ${p.cardHtml}
+    </td></tr>
+    <tr><td align="center" style="padding:24px 16px 8px 16px;font-family:${SANS};font-size:12px;line-height:18px;color:${C.stone};">
+      Handmade in Ireland &middot; <a href="${esc(p.siteUrl)}" style="color:${C.stone};text-decoration:underline;">${esc(host)}</a> &middot; <a href="${esc(socialLinks.instagram)}" style="color:${C.stone};text-decoration:underline;">Instagram</a><br>
+      ${BUSINESS.addressLines.map(esc).join(", ")}<br>
+      You&rsquo;re getting this because this email was entered at ${esc(host)}.${
+        p.unsubscribeUrl
+          ? `<br><a href="${esc(p.unsubscribeUrl)}" style="color:${C.stone};text-decoration:underline;">Unsubscribe</a>`
+          : ""
+      }
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
+/** Plain-text footer lines matching renderFrame's footer. */
+export function footerTextLines(siteUrl: string, unsubscribeUrl?: string): string[] {
+  const host = new URL(siteUrl).host.replace(/^www\./, "");
+  return [
+    "—",
+    `Handmade in Ireland · ${host} · Instagram: ${socialLinks.instagram}`,
+    BUSINESS.addressLines.join(", "),
+    `You're getting this because this email was entered at ${host}.`,
+    ...(unsubscribeUrl ? [`Unsubscribe: ${unsubscribeUrl}`] : []),
+  ];
 }
 
 interface ShellParams {
@@ -55,9 +123,6 @@ interface ShellParams {
 const P = `margin:0 0 16px 0;font-family:${SANS};font-size:16px;line-height:24px;color:${C.brown};`;
 
 export function renderShell(p: ShellParams): { html: string; text: string } {
-  const logo = `${p.siteUrl}/brand/email-logo.png`;
-  const host = new URL(p.siteUrl).host.replace(/^www\./, "");
-
   const button = p.button
     ? `<table role="presentation" border="0" cellpadding="0" cellspacing="0" style="margin:8px 0 0 0;">
         <tr><td align="center" bgcolor="${C.burgundy}" style="border-radius:999px;background:${C.burgundy};">
@@ -66,26 +131,7 @@ export function renderShell(p: ShellParams): { html: string; text: string } {
       </table>`
     : "";
 
-  const html = `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="x-apple-disable-message-reformatting">
-<meta name="color-scheme" content="light">
-<meta name="supported-color-schemes" content="light">
-<title>${esc(p.heading)}</title>
-</head>
-<body style="margin:0;padding:0;background:${C.cream};-webkit-text-size-adjust:100%;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${C.cream};opacity:0;">${esc(p.preheader)}&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;&#8199;&#65279;&#847;</div>
-<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" bgcolor="${C.cream}" style="background:${C.cream};">
-<tr><td align="center" style="padding:24px 12px;">
-  <table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
-    <tr><td align="center" bgcolor="${C.orange}" style="background:${C.orange};border-radius:24px 24px 0 0;padding:28px 24px;">
-      <img src="${logo}" width="120" height="146" alt="Cozi Handmade" style="display:block;width:120px;height:auto;border:0;outline:none;text-decoration:none;color:${C.milk};font-family:${HEAD};font-size:24px;font-weight:bold;">
-    </td></tr>
-    <tr><td bgcolor="${C.white}" style="background:${C.white};border-radius:0 0 24px 24px;padding:36px 32px 32px 32px;">
-      <p style="margin:0 0 10px 0;font-family:${SANS};font-size:12px;line-height:16px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:${C.orange};">${esc(p.eyebrow)}</p>
+  const cardHtml = `<p style="margin:0 0 10px 0;font-family:${SANS};font-size:12px;line-height:16px;font-weight:bold;letter-spacing:3px;text-transform:uppercase;color:${C.orange};">${esc(p.eyebrow)}</p>
       <h1 style="margin:0 0 18px 0;font-family:${HEAD};font-size:28px;line-height:34px;font-weight:bold;color:${C.brown};">${esc(p.heading)}</h1>
       ${p.paragraphs.map((t) => `<p style="${P}">${esc(t)}</p>`).join("\n      ")}
       ${button}
@@ -97,22 +143,15 @@ export function renderShell(p: ShellParams): { html: string; text: string } {
       <p style="margin:0 0 20px 0;font-family:${SANS};font-size:13px;line-height:20px;word-break:break-all;"><a href="${esc(p.button.url)}" style="color:${C.burgundy};text-decoration:underline;">${esc(p.button.url)}</a></p>`
           : ""
       }
-      ${p.closing ? `<p style="margin:0;font-family:${SANS};font-size:13px;line-height:20px;color:${C.stone};">${esc(p.closing)}</p>` : ""}
-    </td></tr>
-    <tr><td align="center" style="padding:24px 16px 8px 16px;font-family:${SANS};font-size:12px;line-height:18px;color:${C.stone};">
-      Handmade in Ireland &middot; <a href="${esc(p.siteUrl)}" style="color:${C.stone};text-decoration:underline;">${esc(host)}</a> &middot; <a href="${esc(socialLinks.instagram)}" style="color:${C.stone};text-decoration:underline;">Instagram</a><br>
-      ${BUSINESS.addressLines.map(esc).join(", ")}<br>
-      You&rsquo;re getting this because this email was entered at ${esc(host)}.${
-        p.unsubscribeUrl
-          ? `<br><a href="${esc(p.unsubscribeUrl)}" style="color:${C.stone};text-decoration:underline;">Unsubscribe</a>`
-          : ""
-      }
-    </td></tr>
-  </table>
-</td></tr>
-</table>
-</body>
-</html>`;
+      ${p.closing ? `<p style="margin:0;font-family:${SANS};font-size:13px;line-height:20px;color:${C.stone};">${esc(p.closing)}</p>` : ""}`;
+
+  const html = renderFrame({
+    siteUrl: p.siteUrl,
+    preheader: p.preheader,
+    title: p.heading,
+    cardHtml,
+    unsubscribeUrl: p.unsubscribeUrl,
+  });
 
   const text = [
     p.eyebrow.toUpperCase(),
@@ -123,11 +162,7 @@ export function renderShell(p: ShellParams): { html: string; text: string } {
     ...(p.button ? [`${p.button.label}: ${p.button.url}`, ""] : []),
     ...(p.note ? [p.note, ""] : []),
     ...(p.closing ? [p.closing, ""] : []),
-    "—",
-    `Handmade in Ireland · ${host} · Instagram: ${socialLinks.instagram}`,
-    BUSINESS.addressLines.join(", "),
-    `You're getting this because this email was entered at ${host}.`,
-    ...(p.unsubscribeUrl ? [`Unsubscribe: ${p.unsubscribeUrl}`] : []),
+    ...footerTextLines(p.siteUrl, p.unsubscribeUrl),
   ].join("\n");
 
   return { html, text };
