@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { DbProduct } from "@/lib/db-products";
 import { getCategories } from "@/lib/db-categories";
 import AdminProductForm from "@/components/AdminProductForm";
+import ViewOnSiteLink from "@/components/admin/ViewOnSiteLink";
 
 export default async function EditProductPage({
   params,
@@ -33,6 +34,9 @@ export default async function EditProductPage({
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Edit Product</h1>
           <p className="text-sm text-gray-500 mt-0.5 truncate max-w-xs">{product.name}</p>
+        </div>
+        <div className="ml-auto">
+          <ViewOnSiteLink href={`/products/${product.id}`} size="md" />
         </div>
       </div>
 
