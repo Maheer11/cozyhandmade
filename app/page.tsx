@@ -282,31 +282,17 @@ export default async function HomePage() {
     .select("*")
     .order("display_order", { ascending: true });
 
-  // ── Homepage featured grid — admin-curated across BOTH catalogues ──
-  // (Still named "hero" here: these are the show_on_homepage picks that used
-  // to fill the hero collage and now fill the grid under it.) It is whatever
-  // the owner ticks
-  // `show_on_homepage` on, in /admin/products or /admin/featured-pieces, with
-  // no cap at either end — the count is theirs to choose. Two queries because
-  // the tables are genuinely separate (own ids, own price/stock columns, own
-  // detail routes); they get normalised into one shape below so
-  // HomeFeaturedGrid doesn't have to know there were ever two of them.
+  // ── Homepage "Featured pieces" grid ──
+  // ONLY what the owner adds in /admin/featured-pieces and switches "Show on
+  // homepage" on for, in their display order. Owner's decision (2026-12-04):
+  // products no longer feed this grid (their old show_on_homepage column is
+  // left in the database but unused); which products headline the homepage
+  // is chosen in /admin/hero instead. (Still named "hero" here for history.)
   const { data: dbHeroPieces } = await db
     .from("featured_pieces")
     .select(FEATURED_PIECE_CARD_COLUMNS)
     .eq("show_on_homepage", true)
     .order("display_order", { ascending: true });
-
-  const { data: dbHeroProducts } = await db
-    .from("products")
-    .select(PRODUCT_CARD_COLUMNS)
-    // created_at, not name or price: it's the one field guaranteed present and
-    // never edited, so the order a product holds in the hero doesn't shift
-    // under the owner when they rename or reprice it. Ascending, so newly
-    // toggled products join the end of the row rather than displacing whatever
-    // is already in the spotlight.
-    .eq("show_on_homepage", true)
-    .order("created_at", { ascending: true });
 
   // Reviews are admin-managed (/admin/reviews) — no more hardcoded array.
   const { data: dbReviews } = await db
@@ -332,8 +318,6 @@ export default async function HomePage() {
   const heroPieces: FeaturedPieceCardData[] = ((dbHeroPieces ?? []) as DbHeroFeaturedPiece[]).map(
     (p) => ({ ...toCard(p), source: "featured_piece" as const })
   );
-
-  const heroProducts: FeaturedPieceCardData[] = ((dbHeroProducts ?? []) as DbHeroProduct[]).map(toProductCard);
 
   // A product whose Featured Piece the owner has marked sold out in the admin
   // dashboard is off sale, whatever its own stock number says, so it must not
@@ -368,8 +352,8 @@ export default async function HomePage() {
   // extra round trip overlaps the queries below instead of adding to them.
   const heroLikesPromise = getLikeCounts(showcaseRows.map((p) => ({ source: "product" as const, id: p.id })));
 
-  // Featured Pieces first (by display_order), then products (by created_at).
-  const heroItems = [...heroPieces, ...heroProducts];
+  // Featured Pieces only, by display_order.
+  const heroItems = heroPieces;
 
   // Phone homepage: categories that hold products, and what's buyable today.
   const categories = await getStockedCategories(supabase);
@@ -561,7 +545,7 @@ export default async function HomePage() {
       <InStockRail products={railProducts} />
 
       {/* ══════════════════════════════════════════════
-          FEATURED PIECES — the admin's show_on_homepage picks, sold out last
+          FEATURED PIECES — /admin/featured-pieces items with "Show on homepage" on, sold out last
       ══════════════════════════════════════════════ */}
       <HomeFeaturedGrid items={homepageItems} />
 

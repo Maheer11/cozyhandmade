@@ -15,10 +15,11 @@ export default async function AdminProductsPage() {
     .order("created_at", { ascending: false }) as { data: DbProduct[] | null };
 
   const missingWeightCount = (products ?? []).filter((p) => p.shipping_weight_grams == null).length;
-  // The homepage hero has no count cap — it renders exactly what's toggled on,
-  // here and in Featured Pieces. Surfacing the running total is the only way
-  // the owner can tell "how full is the hero right now" without leaving the page.
-  const onHomepageCount = (products ?? []).filter((p) => p.show_on_homepage).length;
+  // Products picked in Admin → Homepage hero (products.hero_position,
+  // migration 020). The old show_on_homepage flag no longer does anything
+  // for products, so it isn't shown here.
+  const heroPosition = (p: DbProduct) => (p as DbProduct & { hero_position?: number | null }).hero_position ?? null;
+  const inHeroCount = (products ?? []).filter((p) => heroPosition(p) !== null).length;
 
   return (
     <div className="p-8">
@@ -28,9 +29,9 @@ export default async function AdminProductsPage() {
           <p className="text-sm text-gray-500 mt-0.5">
             {products?.length ?? 0} items in catalogue
             <span className="mx-1.5 text-gray-300">·</span>
-            <span className={onHomepageCount > 0 ? "text-gray-700 font-medium" : ""}>
-              {onHomepageCount} shown on homepage
-            </span>
+            <Link href="/admin/hero" className={`hover:underline ${inHeroCount > 0 ? "text-gray-700 font-medium" : ""}`}>
+              {inHeroCount} in the homepage hero
+            </Link>
           </p>
         </div>
         <Link
@@ -66,7 +67,7 @@ export default async function AdminProductsPage() {
                 <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Category</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Price</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Stock</th>
-                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Homepage</th>
+                <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Hero</th>
                 <th className="text-left px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Featured</th>
                 <th className="text-right px-5 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Actions</th>
               </tr>
@@ -124,13 +125,14 @@ export default async function AdminProductsPage() {
                     </span>
                   </td>
                   <td className="px-5 py-3">
-                    {product.show_on_homepage ? (
-                      <span
-                        title="Appears in the homepage hero."
-                        className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-700"
+                    {heroPosition(product) !== null ? (
+                      <Link
+                        href="/admin/hero"
+                        title="Picked for the homepage hero. Change it in Homepage hero."
+                        className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-700 hover:bg-red-100"
                       >
-                        ● On homepage
-                      </span>
+                        ● Slide {heroPosition(product)}
+                      </Link>
                     ) : (
                       <span className="text-xs text-gray-300">No</span>
                     )}
