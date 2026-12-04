@@ -125,7 +125,7 @@ export default function HeroManager({ products }: { products: HeroProductOption[
             Nothing picked. The hero is showing every in-stock product.
           </p>
         ) : (
-          <ol className="divide-y divide-gray-100">
+          <ol className="divide-y divide-gray-100" aria-label="Products in the hero">
             {ids.map((id, i) => {
               const p = byId.get(id);
               if (!p) return null;

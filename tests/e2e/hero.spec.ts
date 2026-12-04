@@ -64,11 +64,12 @@ test.describe("admin", () => {
       await select.selectOption(p.id);
       await page.getByRole("button", { name: "+ Add to hero" }).click();
     }
-    await expect(page.getByRole("listitem")).toHaveCount(2);
+    const heroList = page.getByRole("list", { name: "Products in the hero" });
+    await expect(heroList.getByRole("listitem")).toHaveCount(2);
 
     // Put the second one first.
     await page.getByRole("button", { name: `Move ${second.name} up` }).click();
-    await expect(page.getByRole("listitem").first()).toContainText(second.name);
+    await expect(heroList.getByRole("listitem").first()).toContainText(second.name);
 
     await page.getByRole("button", { name: "Save hero" }).click();
     await expect(page.getByRole("status")).toContainText("Saved");
