@@ -757,28 +757,16 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
           {/* Toggles — Regular Products Only */}
           {form.productType === "regular" && (
             <div className="space-y-3.5">
-              {/* Two separate switches that both sound like "featured", so each
-                  spells out where it actually shows. `featured` was labelled
-                  "Featured on homepage" before this — it never touched the
-                  homepage, it only sorts the /products listing, and leaving
-                  that label next to the real homepage toggle below would have
-                  made the pair unreadable. */}
-              <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={form.show_on_homepage}
-                  onChange={(e) => set("show_on_homepage", e.target.checked)}
-                  className="w-4 h-4 mt-0.5 rounded accent-red-700"
-                />
-                <span>
-                  <span className="text-sm text-gray-700 font-medium">Show on homepage</span>
-                  <span className="block text-xs text-gray-400 mt-0.5">
-                    Puts this product in the homepage hero, alongside any Featured Pieces
-                    that are switched on. There is no limit. The hero shows exactly what
-                    you tick here, so a handful reads best.
-                  </span>
-                </span>
-              </label>
+              {/* No "Show on homepage" box here any more (owner's decision,
+                  2026-12-04): the homepage "Featured pieces" section only shows
+                  Featured Pieces, and which products headline the homepage is
+                  picked in Admin → Homepage hero. The show_on_homepage value is
+                  still sent unchanged on save, so nothing in the database moves.
+                  `featured` below only sorts the /products listing. */}
+              <p className="text-xs text-gray-500">
+                To put this product at the top of the homepage, add it in{" "}
+                <a href="/admin/hero" className="underline hover:text-gray-700">Admin → Homepage hero</a>.
+              </p>
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
