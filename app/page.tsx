@@ -12,6 +12,7 @@ import { getStockedCategories } from "@/lib/db-categories";
 import MobileProductSearch, { type SearchItem } from "@/components/home/MobileProductSearch";
 import HeroMobileCarousel, { type HeroCarouselItem } from "@/components/home/HeroMobileCarousel";
 import { getLikeCounts } from "@/lib/likes-server";
+import { pickHeroRows } from "@/lib/hero";
 import PrivateAccessIntro from "@/components/intro/PrivateAccessIntro";
 import PebbleLogo from "@/components/brand/PebbleLogo";
 import CategoryTiles from "@/components/home/CategoryTiles";
@@ -351,17 +352,23 @@ export default async function HomePage() {
     ((dbPulled ?? []) as { product_id: string | null }[]).flatMap((r) => (r.product_id ? [r.product_id] : [])),
   );
 
-  // The hero photo cycles through every product in the collections that can
-  // be bought right now, newest first, the same order /products lists them.
-  // Sold-out pieces are left out so the hero never advertises one.
-  // `category` feeds the phone carousel's category tabs.
-  const { data: dbShowcase } = await db
-    .from("products")
-    .select(`${PRODUCT_CARD_COLUMNS}, category`)
-    .gt("stock_quantity", 0)
-    .order("created_at", { ascending: false });
-  const showcaseRows = ((dbShowcase ?? []) as (DbHeroProduct & { category: string })[])
-    .filter((p) => !pulledProductIds.has(p.id));
+  // The hero shows the products the owner picked in /admin/hero, in their
+  // order (products.hero_position, migration 020). With no picks in stock it
+  // falls back to every product that can be bought right now, newest first,
+  // the same order /products lists them. Sold-out pieces are always left out
+  // so the hero never advertises one. `category` feeds the phone carousel's
+  // category tabs.
+  const showcaseQuery = (columns: string) =>
+    db.from("products").select(columns).gt("stock_quantity", 0).order("created_at", { ascending: false });
+  const withHero = await showcaseQuery(`${PRODUCT_CARD_COLUMNS}, category, hero_position`);
+  // Migration 020 not applied yet: no hero_position column. Old behaviour.
+  const { data: dbShowcase } = withHero.error
+    ? await showcaseQuery(`${PRODUCT_CARD_COLUMNS}, category`)
+    : withHero;
+  const showcaseRows = pickHeroRows(
+    ((dbShowcase ?? []) as (DbHeroProduct & { category: string; hero_position?: number | null })[])
+      .filter((p) => !pulledProductIds.has(p.id)),
+  );
   const showcaseProducts = showcaseRows.map(toProductCard);
   // Like totals for the phone carousel: started now, awaited later, so this
   // extra round trip overlaps the queries below instead of adding to them.

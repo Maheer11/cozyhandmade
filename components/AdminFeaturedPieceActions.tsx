@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
+import ViewOnSiteLink from "@/components/admin/ViewOnSiteLink";
 
 export default function AdminFeaturedPieceActions({
   id,
@@ -28,6 +29,7 @@ export default function AdminFeaturedPieceActions({
 
   return (
     <div className="flex items-center justify-end gap-2">
+      <ViewOnSiteLink href={`/featured-pieces/${id}`} />
       {productId ? (
         // Already linked — stock lives on that product, so offer a way through
         // to it rather than an action that would create a second copy.
@@ -35,9 +37,9 @@ export default function AdminFeaturedPieceActions({
           href={`/admin/products/${productId}/edit`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-green-700
                      bg-green-50 hover:bg-green-100 rounded-lg transition-colors"
-          title="This piece takes its stock from this product. Open it to change stock."
+          title="This piece takes its stock from a product. Opens that product, where its stock is changed."
         >
-          ✓ Linked product
+          ✓ Edit stock (product)
         </Link>
       ) : addedToCollections ? (
         // Legacy rows: copied into Collections before migration 013, but never
@@ -65,7 +67,7 @@ export default function AdminFeaturedPieceActions({
         className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100
                    hover:bg-gray-200 rounded-lg transition-colors"
       >
-        Edit
+        Edit piece
       </Link>
       <button
         onClick={handleDelete}

@@ -5,6 +5,7 @@ import AdminFeaturedPieceForm, {
   type FeaturedPieceItem,
   type StockProductOption,
 } from "@/components/AdminFeaturedPieceForm";
+import ViewOnSiteLink from "@/components/admin/ViewOnSiteLink";
 
 export default async function EditFeaturedPieceItemPage({
   params,
@@ -36,6 +37,12 @@ export default async function EditFeaturedPieceItemPage({
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Edit Featured Piece</h1>
           <p className="text-sm text-gray-500 mt-0.5 truncate max-w-xs">{item.name}</p>
+        </div>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {item.product_id && (
+            <ViewOnSiteLink href={`/products/${item.product_id}`} label="Linked product" size="md" />
+          )}
+          <ViewOnSiteLink href={`/featured-pieces/${item.id}`} size="md" />
         </div>
       </div>
 
