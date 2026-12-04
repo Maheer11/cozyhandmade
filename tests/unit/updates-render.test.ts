@@ -220,4 +220,14 @@ describe("normalising untrusted input", () => {
     expect(emailImageUrl("https://example.com/a.jpg", 100)).toBe("https://example.com/a.jpg");
     expect(emailImageUrl(`${CLD}/a.jpg`, 100)).toContain("/upload/c_limit,w_200,q_auto/");
   });
+
+  it("keeps JPG/PNG/GIF and delivers every other format as JPG", () => {
+    for (const ext of ["jpg", "jpeg", "png", "gif", "PNG"]) {
+      expect(emailImageUrl(`${CLD}/a.${ext}`, 100)).toMatch(new RegExp(`/a\\.${ext}$`));
+    }
+    for (const ext of ["heic", "HEIC", "heif", "webp", "avif", "tiff"]) {
+      expect(emailImageUrl(`${CLD}/a.${ext}`, 100)).toMatch(/\/upload\/c_limit,w_200,q_auto\/.*\/a\.jpg$/);
+    }
+    expect(emailImageUrl(`${CLD}/no-extension`, 100)).toMatch(/\/no-extension\.jpg$/);
+  });
 });

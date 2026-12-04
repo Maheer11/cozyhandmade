@@ -16,7 +16,8 @@ import {
   type Issue,
   type UpdateImage,
 } from "@/lib/updates/blocks";
-import { uploadToCloudinary } from "@/lib/cloudinary-upload";
+import { IMAGE_ACCEPT, uploadToCloudinary } from "@/lib/cloudinary-upload";
+import { deliveryImageUrl } from "@/lib/updates/image-url";
 
 const INPUT =
   "w-full px-3 py-2 rounded-lg border border-gray-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-gray-300 disabled:bg-gray-50";
@@ -151,7 +152,7 @@ function ImageFields<T extends UpdateImage>({
       <div className="relative w-24 h-24 shrink-0 rounded-lg border-2 border-dashed border-gray-300 overflow-hidden bg-gray-50">
         {value.url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={value.url} alt="" className="w-full h-full object-cover" />
+          <img src={deliveryImageUrl(value.url, 96)} alt="" className="w-full h-full object-cover" />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center text-xs text-gray-400">No image</span>
         )}
@@ -164,7 +165,7 @@ function ImageFields<T extends UpdateImage>({
           <button type="button" className={SMALL_BTN} disabled={disabled || progress !== null} onClick={() => fileRef.current?.click()}>
             {value.url ? "Replace image" : "Upload image"}
           </button>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
+          <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} className="hidden" onChange={onFile} />
           <input
             className={INPUT}
             placeholder="…or paste an https:// image URL"
@@ -283,7 +284,7 @@ function GalleryFields({
         <button type="button" className={SMALL_BTN} disabled={disabled || full} onClick={() => set([...block.images, emptyGalleryImage()])}>
           Add by URL
         </button>
-        <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={onFiles} />
+        <input ref={fileRef} type="file" accept={IMAGE_ACCEPT} multiple className="hidden" onChange={onFiles} />
         {uploading && <span className="text-xs text-gray-500">{uploading}</span>}
         {full && <span className="text-xs text-gray-400">Up to {LIMITS.galleryImages} images.</span>}
       </div>
