@@ -85,6 +85,9 @@ type DbHeroFeaturedPiece = FeaturedPieceCardData & FeaturedPieceStockSource & Db
 // it from the product they link to, and `sold_out` on the row survives only as
 // a manual override on top of that. Both halves have to be resolved before the
 // card is rendered, or the storefront advertises pieces it cannot sell.
+/** The drawing used when a product has no photo. Never shown in the featured grid. */
+const PLACEHOLDER_IMAGE = "/images/placeholder.jpg";
+
 const FEATURED_PIECE_CARD_COLUMNS =
   `id, name, product_image, lifestyle_image, sold_out, is_handmade, price, discount_price, colors, sizes, variant_price, shipping_weight_grams, ${FEATURED_PIECE_STOCK_SELECT}`;
 
@@ -146,7 +149,7 @@ function toProductCard(p: DbHeroProduct): FeaturedPieceCardData {
     source: "product" as const,
     id: p.id,
     name: p.name,
-    product_image: p.image ?? "/images/placeholder.jpg",
+    product_image: p.image ?? PLACEHOLDER_IMAGE,
     // Products have no dedicated lifestyle shot; their second gallery image is
     // the closest equivalent. Null when there is only one image.
     lifestyle_image: p.images?.[1] ?? null,
@@ -279,14 +282,6 @@ export default async function HomePage() {
     .select("*")
     .order("display_order", { ascending: true });
 
-  // Featured Pieces own their price and presentation, but take stock from the
-  // product they link to — hence the embedded products(stock_quantity).
-  const { data: dbFeaturedPieces } = await db
-    .from("featured_pieces")
-    .select(FEATURED_PIECE_CARD_COLUMNS)
-    .order("display_order", { ascending: true })
-    .limit(10);
-
   // ── Homepage featured grid — admin-curated across BOTH catalogues ──
   // (Still named "hero" here: these are the show_on_homepage picks that used
   // to fill the hero collage and now fill the grid under it.) It is whatever
@@ -320,7 +315,6 @@ export default async function HomePage() {
     .order("display_order", { ascending: true });
 
   const customProducts = ((dbCustom ?? []) as DbCustomProduct[]).map(mapCustomProduct);
-  const featuredPieceItems = ((dbFeaturedPieces ?? []) as DbHeroFeaturedPiece[]).map(toCard);
   const reviews: Review[] = (dbReviews ?? []).map((r: DbReview) => ({
     screenshot: r.screenshot,
     platform: r.platform,
@@ -420,14 +414,17 @@ export default async function HomePage() {
   }));
   const heroLikes = await heroLikesPromise;
 
+  // Only what the owner picked ("Show on homepage") AND that has a real photo.
+  // Owner's decision (2026-12-04): no automatic fill-in and no placeholder
+  // drawing; with nothing picked the whole section stays hidden
+  // (HomeFeaturedGrid renders nothing for an empty list).
   // Sold-out pieces keep their place in the owner's order but move behind
   // everything buyable (the sort is stable), so the first row a visitor sees
-  // is all things they can add to the cart. If nothing is toggled on for the
-  // homepage, fall back to the Featured Pieces list rather than an empty grid.
-  // The hero's product stays in the grid too: the owner prefers the full row
-  // of picks to one fewer card with a gap at the end.
-  const homepageItems = (heroItems.length > 0 ? heroItems : featuredPieceItems)
-    .slice()
+  // is all things they can add to the cart. The hero's product stays in the
+  // grid too: the owner prefers the full row of picks to one fewer card with
+  // a gap at the end.
+  const homepageItems = heroItems
+    .filter((item) => !!item.product_image && item.product_image !== PLACEHOLDER_IMAGE)
     .sort((a, b) => Number(a.sold_out) - Number(b.sold_out));
 
   return (
@@ -512,7 +509,13 @@ export default async function HomePage() {
             <Button href="/products" variant="onDark" className="sm:min-w-52">
               Shop the Collection
             </Button>
-            <Button href="#featured-pieces" variant="onDarkOutline" className="sm:min-w-52">
+            {/* Jumps to the grid below; when it's hidden (nothing picked),
+                goes to the Featured Pieces page instead. */}
+            <Button
+              href={homepageItems.length > 0 ? "#featured-pieces" : "/featured-pieces"}
+              variant="onDarkOutline"
+              className="sm:min-w-52"
+            >
               See featured pieces
             </Button>
           </div>
