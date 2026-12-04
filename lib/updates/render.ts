@@ -19,6 +19,7 @@ import {
   type GalleryImage,
   type UpdateContent,
 } from "./blocks";
+import { deliveryImageUrl } from "./image-url";
 
 /** Resend swaps this for each contact's unsubscribe link in a Broadcast. */
 export const RESEND_UNSUBSCRIBE_PLACEHOLDER = "{{{RESEND_UNSUBSCRIBE_URL}}}";
@@ -35,20 +36,10 @@ export interface RenderOptions {
 }
 
 /**
- * Cloudinary delivery URL sized for email: 2× the display width, quality
- * auto. Other hosts are left alone. The format is kept (no f_auto), because
- * some desktop clients can't show WebP/AVIF.
+ * Cloudinary delivery URL for email: 2× the display width, quality auto, and
+ * HEIC/WebP/AVIF/TIFF etc. converted to JPG. See ./image-url.ts.
  */
-export function emailImageUrl(url: string, displayWidth: number): string {
-  try {
-    const u = new URL(url);
-    if (u.hostname !== "res.cloudinary.com" || !u.pathname.includes("/image/upload/")) return url;
-    u.pathname = u.pathname.replace("/image/upload/", `/image/upload/c_limit,w_${displayWidth * 2},q_auto/`);
-    return u.toString();
-  } catch {
-    return url;
-  }
-}
+export const emailImageUrl = deliveryImageUrl;
 
 /* ── HTML pieces ──────────────────────────────────────────────────────────── */
 

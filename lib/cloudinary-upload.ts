@@ -1,7 +1,30 @@
 // Browser upload to Cloudinary with the unsigned preset, for the Updates
 // editor. Same preset and endpoint as the admin product/category forms.
-// Returns the plain secure_url: the email renderer adds the size/quality
-// transformation itself (lib/updates/render.ts), so no f_auto is baked in.
+// Returns the plain secure_url: lib/updates/image-url.ts adds the size,
+// quality and format (HEIC etc. → JPG) when the image is shown or emailed.
+
+/** For the file picker. HEIC/HEIF listed explicitly: some browsers don't count them as image/*. */
+export const IMAGE_ACCEPT = "image/*,.heic,.heif";
+
+/** Cloudinary's per-image limit on the free plan. Raise it if the plan changes. */
+const MAX_BYTES = 10 * 1024 * 1024;
+
+const IMAGE_EXTENSION = /\.(jpe?g|png|gif|webp|avif|heic|heif|tiff?|bmp)$/i;
+
+/** Browsers often leave file.type empty for HEIC, so the extension counts too. */
+function looksLikeImage(file: File): boolean {
+  return file.type.startsWith("image/") || IMAGE_EXTENSION.test(file.name);
+}
+
+/** Cloudinary's own reason (e.g. "Invalid image file"), if the response has one. */
+function cloudinaryReason(responseText: string): string | null {
+  try {
+    const message = JSON.parse(responseText)?.error?.message;
+    return typeof message === "string" && message ? message.slice(0, 200) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function uploadToCloudinary(
   file: File,
@@ -15,8 +38,13 @@ export function uploadToCloudinary(
       resolve({ error: "Image uploads aren't configured (Cloudinary env vars missing)." });
       return;
     }
-    if (!file.type.startsWith("image/")) {
-      resolve({ error: "That file isn't an image." });
+    if (!looksLikeImage(file)) {
+      resolve({ error: `"${file.name}" isn't an image.` });
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      const mb = (file.size / 1024 / 1024).toFixed(1);
+      resolve({ error: `"${file.name}" is ${mb} MB. Images must be 10 MB or smaller.` });
       return;
     }
 
@@ -38,8 +66,13 @@ export function uploadToCloudinary(
           /* fall through */
         }
       }
-      console.error("Cloudinary upload failed", xhr.status);
-      resolve({ error: "Upload failed. Check your connection and try again." });
+      const reason = cloudinaryReason(xhr.responseText);
+      console.error("Cloudinary upload failed", xhr.status, reason);
+      resolve({
+        error: reason
+          ? `Upload of "${file.name}" was refused: ${reason}`
+          : "Upload failed. Check your connection and try again.",
+      });
     };
     xhr.onerror = () => resolve({ error: "Upload failed. Check your connection and try again." });
     xhr.open("POST", `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`);
