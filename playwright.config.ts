@@ -114,6 +114,13 @@ export default defineConfig({
           // fire real Resend emails using the live key from .env.local.
           RESEND_API_KEY: "",
           RESEND_FROM_EMAIL: "",
+          // Same for the full-access key and the subscriber segment, so no
+          // test can ever reach real contacts or create a broadcast.
+          RESEND_CONTACTS_API_KEY: "",
+          RESEND_SEGMENT_ID: "",
+          // tests/e2e/updates.spec.ts signs in to /admin as the E2E test user.
+          // Only this test server treats that user as an admin.
+          ...(testEnv.E2E_ADMIN_EMAIL ? { ADMIN_EMAILS: testEnv.E2E_ADMIN_EMAIL } : {}),
         },
       },
 });
