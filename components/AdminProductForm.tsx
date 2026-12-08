@@ -663,6 +663,16 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
               />
             </div>
           </div>
+          {/* The shop prices a product with sizes/options by the selected
+              option's own price (ProductDetail, ProductCard, checkout
+              repricing), so a change to this field alone can look ignored. */}
+          {form.productType !== "custom" && form.sizes.length > 0 && (
+            <p className="-mt-2 text-xs text-amber-700">
+              This product has sizes/options. The shop shows and charges each option&apos;s own
+              price from &quot;Price per size&quot; below. Options with a blank price use this price.
+              The shop opens on the first option.
+            </p>
+          )}
 
           {/* Shipping weight — Regular Products Only (drives weight-based
               shipping cost at checkout; see lib/checkout/shipping.ts) */}
