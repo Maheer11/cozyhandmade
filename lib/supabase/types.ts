@@ -60,6 +60,7 @@ export interface Database {
           sizes: string[];
           variant_stock: Record<string, number>;
           variant_price: Record<string, number>;
+          variant_image: Record<string, string>;
           shipping_weight_grams: number | null;
           created_at: string;
         };
@@ -79,6 +80,7 @@ export interface Database {
           sizes?: string[];
           variant_stock?: Record<string, number>;
           variant_price?: Record<string, number>;
+          variant_image?: Record<string, string>;
           featured?: boolean;
           show_on_homepage?: boolean;
           is_handmade?: boolean;
@@ -100,6 +102,7 @@ export interface Database {
           sizes?: string[];
           variant_stock?: Record<string, number>;
           variant_price?: Record<string, number>;
+          variant_image?: Record<string, string>;
           featured?: boolean;
           show_on_homepage?: boolean;
           is_handmade?: boolean;

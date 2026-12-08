@@ -110,7 +110,16 @@ export default function ProductDetail({
 
   // Reset quantity when variant changes to avoid exceeding new stock limit
   const handleColorSelect = (c: string) => { setSelectedColor(c); setQuantity(1); };
-  const handleSizeSelect  = (s: string) => { setSelectedSize(s);  setQuantity(1); };
+  const handleSizeSelect  = (s: string) => {
+    setSelectedSize(s);
+    setQuantity(1);
+    // Slide the gallery to this option's photo, if the owner linked one
+    // (admin "Photo per size"). Display only: price, stock and the bag
+    // photo don't depend on it.
+    const photo = product.variantImage?.[s];
+    const index = photo ? product.images.indexOf(photo) : -1;
+    if (index >= 0) goToImage(index);
+  };
 
   const handleAdd = () => {
     if (isOutOfStock) return;
