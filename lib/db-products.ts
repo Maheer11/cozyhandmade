@@ -50,6 +50,8 @@ export function mapProduct(p: DbProduct): Product {
     sizes: p.sizes ?? [],
     variantStock: (p.variant_stock as Record<string, number>) ?? {},
     variantPrice: (p.variant_price as Record<string, number>) ?? {},
+    // `?? {}` also covers a database where migration 021 isn't applied yet.
+    variantImage: (p.variant_image as Record<string, string> | undefined) ?? {},
     shippingWeightGrams: p.shipping_weight_grams ?? null,
   };
 }

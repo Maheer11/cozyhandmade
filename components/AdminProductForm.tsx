@@ -27,6 +27,8 @@ interface FormState {
   sizes: string[];
   variant_stock: Record<string, number>;
   variant_price: Record<string, number>;
+  /** Option → photo URL from `images`; the product page gallery jumps to it. */
+  variant_image: Record<string, string>;
   display_order: string;
 }
 
@@ -78,6 +80,7 @@ function defaultState(product?: DbProduct, prefill?: ProductPrefill, categories?
     sizes:          product?.sizes          ?? prefill?.sizes ?? [],
     variant_stock:  (product?.variant_stock as Record<string, number>) ?? {},
     variant_price:  (product?.variant_price as Record<string, number>) ?? prefill?.variant_price ?? {},
+    variant_image:  (product?.variant_image as Record<string, string> | undefined) ?? {},
     display_order:  "0",
   };
 }
@@ -98,7 +101,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const set = (k: keyof FormState, v: string | boolean | string[] | Record<string, number>) =>
+  const set = (k: keyof FormState, v: string | boolean | string[] | Record<string, number> | Record<string, string>) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   /* ── Image upload helpers ──
@@ -205,6 +208,15 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
       ? Object.values(form.variant_stock).reduce((s, v) => s + v, 0)
       : form.in_stock ? (parseInt(form.stock_quantity) || 1) : 0;
 
+    // Gallery the shop will show (same fallback as the images field below).
+    const galleryImages = form.images.length ? form.images : [form.image];
+    // Drop photo links for removed options or deleted photos.
+    const variantImage = Object.fromEntries(
+      Object.entries(form.variant_image).filter(
+        ([size, url]) => form.sizes.includes(size) && galleryImages.includes(url),
+      ),
+    );
+
     const basePayload = {
       name:           form.name.trim(),
       price:          parseFloat(form.price),
@@ -235,6 +247,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
           sizes:          form.sizes,
           variant_stock:  form.variant_stock,
           variant_price:  form.variant_price,
+          variant_image:  variantImage,
           featured:       form.featured,
           show_on_homepage: form.show_on_homepage,
           is_handmade:    form.is_handmade,
@@ -285,7 +298,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
     set,
   }: {
     form: FormState;
-    set: (k: keyof FormState, v: string | boolean | string[] | Record<string, number>) => void;
+    set: (k: keyof FormState, v: string | boolean | string[] | Record<string, number> | Record<string, string>) => void;
   }) {
     const [colorInput, setColorInput] = useState("");
     const [sizeInput,  setSizeInput]  = useState("");
@@ -328,6 +341,9 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
       const vp = { ...form.variant_price };
       delete vp[s];
       set("variant_price", vp);
+      const vi = { ...form.variant_image };
+      delete vi[s];
+      set("variant_image", vi);
     }
 
     function setStock(color: string, size: string, qty: number) {
@@ -528,6 +544,55 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Per-size photo: the product page gallery slides to it when the
+                customer picks that size/option. Display only. */}
+            {hasSizes && (
+              <div className="mt-4">
+                <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">
+                  Photo per size <span className="normal-case text-gray-400 font-normal">(optional: the shop shows this photo when the option is picked)</span>
+                </p>
+                {form.images.length === 0 ? (
+                  <p className="text-xs text-gray-500">Add photos under &quot;Additional Images&quot; first, then pick one here.</p>
+                ) : (
+                  <div className="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                    {form.sizes.map((size, i) => {
+                      const chosen = form.variant_image[size];
+                      const pick = (url: string | null) => {
+                        const vi = { ...form.variant_image };
+                        if (url) vi[size] = url; else delete vi[size];
+                        set("variant_image", vi);
+                      };
+                      return (
+                        <div key={size} className={`flex flex-wrap items-center gap-2 px-3 py-2 ${i > 0 ? "border-t border-gray-100" : ""}`}>
+                          <span className="text-xs font-semibold text-gray-700 w-24 break-words">{size}</span>
+                          <button
+                            type="button"
+                            onClick={() => pick(null)}
+                            aria-pressed={!chosen}
+                            className={`h-11 px-2 rounded border text-xs ${!chosen ? "border-gray-800 bg-gray-800 text-white" : "border-gray-200 text-gray-500 hover:border-gray-400"}`}
+                          >
+                            None
+                          </button>
+                          {form.images.map((url, n) => (
+                            <button
+                              key={url}
+                              type="button"
+                              onClick={() => pick(url)}
+                              aria-pressed={chosen === url}
+                              aria-label={`Use photo ${n + 1} for ${size}`}
+                              className={`relative h-11 w-11 overflow-hidden rounded border-2 ${chosen === url ? "border-red-700" : "border-transparent hover:border-gray-300"}`}
+                            >
+                              <Image src={url} alt="" fill sizes="44px" className="object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
