@@ -65,7 +65,7 @@ test("compose → preview (desktop + mobile) → send test, with Resend mocked",
   });
   await page.route(`**/api/admin/updates/${DRAFT_ID}/test`, async (route) => {
     record(route.request());
-    await route.fulfill({ json: { ok: true, to: route.request().postDataJSON().to } });
+    await route.fulfill({ json: { ok: true, to: ADMIN_EMAIL } });
   });
   let broadcastCalled = false;
   await page.route("**/api/admin/updates/*/send", async (route) => {
@@ -139,15 +139,16 @@ test("compose → preview (desktop + mobile) → send test, with Resend mocked",
   await expect(page.getByTestId("preview-text")).toContainText("Shop the collection: https://cozihandmade.com/products");
 
   /* ── Send test ── */
-  await page.getByLabel("Send a test to").fill("owner@example.com");
+  // No address box: the test always goes to the signed-in owner's own email.
+  await expect(page.getByTestId("test-recipient")).toHaveText(ADMIN_EMAIL!);
   await page.getByRole("button", { name: "Send test" }).click();
-  await expect(page.getByRole("status")).toContainText("Test sent to owner@example.com.");
+  await expect(page.getByRole("status")).toContainText(`Test sent to ${ADMIN_EMAIL}.`);
 
   const created = writes.find((w) => w.method === "POST" && w.url.endsWith("/api/admin/updates"));
   expect(created?.body).toMatchObject({ subject: "New in: winter knits", previewText: "Three new pieces, made by hand." });
   expect((created?.body.blocks as { type: string }[]).map((b) => b.type)).toEqual(["heading", "text", "gallery", "button"]);
   const testSend = writes.find((w) => w.url.endsWith(`/${DRAFT_ID}/test`));
-  expect(testSend?.body).toEqual({ to: "owner@example.com" });
+  expect(testSend?.body).toEqual({}); // the browser never chooses the recipient
   await expect(page).toHaveURL(new RegExp(`/admin/updates/${DRAFT_ID}$`));
 
   /* ── Broadcast is switched off outside production ── */

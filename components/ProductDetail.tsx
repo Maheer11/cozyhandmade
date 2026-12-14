@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useCart } from "./CartContext";
 import { useCurrency } from "@/lib/currency/CurrencyContext";
 import ProductCard from "./ProductCard";
+import PriceTag from "@/components/ui/PriceTag";
 import Accordion, { type AccordionItem } from "@/components/ui/Accordion";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
@@ -290,19 +291,19 @@ export default function ProductDetail({
           {/* Product info */}
           <div className="pb-4 pt-2 lg:pt-0">
             <p className="type-eyebrow text-burgundy">{product.category.replace(/-/g, " ")}</p>
-            <h1 className="type-h1 mt-2 text-brown">{product.name}</h1>
+            <h1 className="type-h2 mt-2 wrap-break-word text-brown">{product.name}</h1>
 
+            {/* Price capsule: same family as the cards' frosted price. */}
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <span className="font-body text-2xl font-semibold leading-8 text-brown">{formatAmount(displayPrice)}</span>
+              <PriceTag
+                price={formatAmount(displayPrice)}
+                wasPrice={product.originalPrice && displayPrice === product.price ? formatAmount(product.originalPrice) : undefined}
+                size="md"
+              />
               {product.originalPrice && displayPrice === product.price && (
-                <>
-                  <span className="font-body text-base text-stone line-through">
-                    <span className="sr-only">Was </span>{formatAmount(product.originalPrice)}
-                  </span>
-                  <span className="type-small font-semibold text-burgundy">
-                    Save {formatAmount(product.originalPrice - product.price)}
-                  </span>
-                </>
+                <span className="type-small font-semibold text-burgundy">
+                  Save {formatAmount(product.originalPrice - product.price)}
+                </span>
               )}
               {isOutOfStock && <Badge variant="soldOut">Out of stock</Badge>}
               {!isOutOfStock && hasVariants && variantStock <= 3 && (

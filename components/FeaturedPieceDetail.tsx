@@ -10,6 +10,7 @@ import { parseDescription } from "@/lib/parse-featured-piece-description";
 import Accordion, { type AccordionItem } from "@/components/ui/Accordion";
 import Badge from "@/components/ui/Badge";
 import Button from "@/components/ui/Button";
+import PriceTag from "@/components/ui/PriceTag";
 import QuantityStepper from "@/components/ui/QuantityStepper";
 import SizeSelector from "@/components/ui/SizeSelector";
 import {
@@ -223,22 +224,18 @@ export default function FeaturedPieceDetail({ item }: { item: FeaturedPieceDetai
 
           <div className="pb-4 pt-2 lg:pt-0">
             <p className="type-eyebrow text-burgundy">✦ Just Landed</p>
-            <h1 className="type-h1 mt-2 text-brown">{item.name}</h1>
+            <h1 className="type-h2 mt-2 wrap-break-word text-brown">{item.name}</h1>
 
+            {/* Price capsule: same family as the cards' frosted price. */}
             <div className="mt-3 flex flex-wrap items-center gap-3">
               {selectedSize && item.variant_price[selectedSize] !== undefined ? (
                 // A selected size/tier has its own price: show it alone, no
                 // strikethrough (tiers are configurations, not discounts).
-                <span className="font-body text-2xl font-semibold leading-8 text-brown">{formatAmount(displayPrice)}</span>
+                <PriceTag price={formatAmount(displayPrice)} size="md" />
               ) : item.discount_price ? (
-                <>
-                  <span className="font-body text-2xl font-semibold leading-8 text-brown">{formatAmount(item.discount_price)}</span>
-                  <span className="font-body text-base text-stone line-through">
-                    <span className="sr-only">Was </span>{formatAmount(item.price)}
-                  </span>
-                </>
+                <PriceTag price={formatAmount(item.discount_price)} wasPrice={formatAmount(item.price)} size="md" />
               ) : (
-                <span className="font-body text-2xl font-semibold leading-8 text-brown">{formatAmount(item.price)}</span>
+                <PriceTag price={formatAmount(item.price)} size="md" />
               )}
               {isOutOfStock && <Badge variant="soldOut">Out of stock</Badge>}
               {!isOutOfStock && maxQty <= 3 && <Badge variant="lowStock">Only {maxQty} left</Badge>}

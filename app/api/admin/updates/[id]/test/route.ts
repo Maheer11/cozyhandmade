@@ -1,15 +1,21 @@
 import { NextResponse } from "next/server";
-import { adminEmail, serverError, unauthorized } from "@/lib/updates/auth";
+import { adminEmail, serverError, testRecipient, unauthorized } from "@/lib/updates/auth";
 import { realUpdatesDeps, sendTest } from "@/lib/updates/service";
 import { siteUrlFrom } from "@/lib/subscribe/service";
 
-/** Sends the saved update to one address: { to }. */
+/**
+ * Sends the saved update as a test to the owner's own admin email
+ * (UPDATES_TEST_EMAIL). Any address in the request body is ignored, and other
+ * admins are refused, so a test can never reach anyone else.
+ */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await adminEmail())) return unauthorized();
+  const admin = await adminEmail();
+  if (!admin) return unauthorized();
+  const to = testRecipient(admin);
+  if (!to) return NextResponse.json({ error: "Only the owner's admin account can send tests." }, { status: 403 });
   try {
     const { id } = await params;
-    const body = (await request.json().catch(() => ({}))) as { to?: unknown };
-    const r = await sendTest(id, body.to, realUpdatesDeps(siteUrlFrom(request)));
+    const r = await sendTest(id, to, realUpdatesDeps(siteUrlFrom(request)));
     switch (r.kind) {
       case "sent":
         return NextResponse.json({ ok: true, to: r.to });

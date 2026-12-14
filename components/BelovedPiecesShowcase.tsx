@@ -7,6 +7,7 @@ import { useCart } from "./CartContext";
 import { useCurrency } from "@/lib/currency/CurrencyContext";
 import type { Product } from "@/lib/products";
 import { parseDescription } from "@/lib/parse-featured-piece-description";
+import PriceTag from "@/components/ui/PriceTag";
 
 interface BelovedPiecesShowcaseProps {
   products: Product[];
@@ -105,11 +106,17 @@ export default function BelovedPiecesShowcase({ products }: BelovedPiecesShowcas
 
           {/* Right: Product info & carousel controls */}
           <div className="flex flex-col">
-            {/* Product title */}
+            {/* Name + price capsule, same family as the product cards. */}
             <div className="mb-6">
-              <h3 className="type-h1 text-brown leading-tight">
+              <h3 className="type-h2 wrap-break-word text-brown">
                 {currentProduct.name}
               </h3>
+              <PriceTag
+                price={formatAmount(currentProduct.price)}
+                wasPrice={currentProduct.originalPrice ? formatAmount(currentProduct.originalPrice) : undefined}
+                size="md"
+                className="mt-3"
+              />
             </div>
 
             {/* Description — intro block only; named sections live on the
@@ -119,18 +126,6 @@ export default function BelovedPiecesShowcase({ products }: BelovedPiecesShowcas
                 .find((s) => s.heading === null)
                 ?.lines.join(" ") ?? currentProduct.description}
             </p>
-
-            {/* Price */}
-            <div className="flex items-baseline gap-3 mb-8">
-              <span className="text-4xl font-semibold text-brown">
-                {formatAmount(currentProduct.price)}
-              </span>
-              {currentProduct.originalPrice && (
-                <span className="text-lg text-stone line-through">
-                  {formatAmount(currentProduct.originalPrice)}
-                </span>
-              )}
-            </div>
 
             {/* Add to cart button */}
             <button

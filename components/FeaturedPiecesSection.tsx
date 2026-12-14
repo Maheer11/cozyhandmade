@@ -2,8 +2,8 @@
 
 import { Fragment, memo, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import Badge from "@/components/ui/Badge";
+import ProductCard from "@/components/ui/ProductCard";
 import ScrollReveal from "@/components/ScrollReveal";
 import { useCurrency } from "@/lib/currency/CurrencyContext";
 import type { CartItem } from "@/components/CartContext";
@@ -59,63 +59,35 @@ export const FeaturedPieceCard = memo(function FeaturedPieceCard({
   const [revealed, setRevealed] = useState(false);
   const { formatAmount } = useCurrency();
 
+  const badges =
+    item.sold_out || item.is_handmade ? (
+      <>
+        {item.sold_out && <Badge variant="soldOut">Sold out</Badge>}
+        {item.is_handmade && <Badge variant="handmade">✦ Handmade</Badge>}
+      </>
+    ) : undefined;
+
+  // Shared card (components/ui/ProductCard): same overlapping name/price label
+  // as the shop grid. The lifestyle photo still swaps in on hover/press-and-hold.
   return (
-    <Link
+    <ProductCard
       href={itemHref(item)}
-      style={{ touchAction: "manipulation" }}
-      onMouseEnter={() => setRevealed(true)}
-      onMouseLeave={() => setRevealed(false)}
-      onTouchStart={() => setRevealed(true)}
-      onTouchEnd={() => setRevealed(false)}
-      onTouchCancel={() => setRevealed(false)}
-      className={`focus-ring group relative flex flex-col rounded-card
-                 ${variant === "rail" ? "shrink-0 snap-start w-[68vw] max-w-[280px] sm:w-72 lg:w-80" : "w-full"}`}
-    >
-      {/* Image stage — square, per spec */}
-      <div className="relative w-full aspect-[4/5] overflow-hidden rounded-card bg-peach/40">
-        <Image
-          src={item.product_image}
-          alt={item.name}
-          fill
-          loading="lazy"
-          sizes="(max-width: 640px) 68vw, (max-width: 1024px) 288px, 320px"
-          className={`object-cover transition-all duration-500 ease-out
-                     ${revealed ? "opacity-0 scale-105" : "opacity-100 scale-100"}`}
-        />
-
-        {item.lifestyle_image && (
-          <Image
-            src={item.lifestyle_image}
-            alt={`${item.name} in use`}
-            fill
-            loading="lazy"
-            sizes="(max-width: 640px) 68vw, (max-width: 1024px) 288px, 320px"
-            className={`object-cover absolute inset-0 transition-all duration-500 ease-out
-                       ${revealed ? "opacity-100 scale-100" : "opacity-0 scale-105"}`}
-          />
-        )}
-
-        <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
-          {item.sold_out && <Badge variant="soldOut">Sold out</Badge>}
-          {item.is_handmade && <Badge variant="handmade">✦ Handmade</Badge>}
-        </div>
-      </div>
-
-      {/* Info */}
-      <div className="mt-3">
-        <p className="line-clamp-2 font-body text-base leading-6 text-brown">{item.name}</p>
-        <p className="mt-1 flex items-baseline gap-2 font-body text-base font-semibold text-brown">
-          {item.discount_price ? (
-            <>
-              {formatAmount(item.discount_price)}
-              <span className="text-sm font-normal text-stone line-through">{formatAmount(item.price)}</span>
-            </>
-          ) : (
-            formatAmount(item.price)
-          )}
-        </p>
-      </div>
-    </Link>
+      name={item.name}
+      image={item.product_image}
+      price={formatAmount(item.discount_price ?? item.price)}
+      wasPrice={item.discount_price ? formatAmount(item.price) : undefined}
+      badges={badges}
+      sizes="(max-width: 640px) 68vw, (max-width: 1024px) 288px, 320px"
+      hoverImage={item.lifestyle_image ? { src: item.lifestyle_image, shown: revealed } : undefined}
+      linkProps={{
+        onMouseEnter: () => setRevealed(true),
+        onMouseLeave: () => setRevealed(false),
+        onTouchStart: () => setRevealed(true),
+        onTouchEnd: () => setRevealed(false),
+        onTouchCancel: () => setRevealed(false),
+      }}
+      className={variant === "rail" ? "shrink-0 snap-start w-[68vw] max-w-[280px] sm:w-72 lg:w-80" : "w-full"}
+    />
   );
 });
 
