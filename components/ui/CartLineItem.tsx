@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
+import PriceTag from "./PriceTag";
 
 /**
  * One bag row: image, name, variant line, quantity control, line price.
@@ -60,7 +61,7 @@ export default function CartLineItem({
         {variantLabel && <p className="type-small text-stone">{variantLabel}</p>}
         <div className="mt-auto flex items-center justify-between gap-3 pt-2">
           {quantityControl}
-          <p className="font-body text-base font-semibold text-brown">{price}</p>
+          <PriceTag price={price} variant="pill" size="md" />
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCurrency } from "@/lib/currency/CurrencyContext";
 import { whatsappLink } from "@/lib/social-links";
 import { matchRank } from "@/lib/product-search";
+import PriceTag from "@/components/ui/PriceTag";
 
 export interface SearchItem {
   id: string;
@@ -208,14 +209,12 @@ export default function MobileProductSearch({ items }: { items: SearchItem[] }) 
                         {item.soldOut ? (
                           <span className="text-xs font-medium text-stone">Sold out</span>
                         ) : (
-                          <>
-                            <span className="block font-semibold text-brown">{formatAmount(item.price)}</span>
-                            {item.wasPrice && (
-                              <span className="block text-xs text-stone line-through">
-                                <span className="sr-only">Was </span>{formatAmount(item.wasPrice)}
-                              </span>
-                            )}
-                          </>
+                          <PriceTag
+                            price={formatAmount(item.price)}
+                            wasPrice={item.wasPrice ? formatAmount(item.wasPrice) : undefined}
+                            variant="pill"
+                            size="sm"
+                          />
                         )}
                       </span>
                     </Link>
