@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import UpdateEditor from "@/components/admin/updates/UpdateEditor";
-import { adminEmail } from "@/lib/updates/auth";
+import { adminEmail, testRecipient } from "@/lib/updates/auth";
 import { broadcastsEnabled, createSupabaseUpdateStore, toDto } from "@/lib/updates/service";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function EditUpdatePage({ params }: { params: Promise<{ id:
       initial={toDto(row)}
       sent={sent}
       broadcastsEnabled={broadcastsEnabled()}
-      adminEmail={(await adminEmail()) ?? ""}
+      testEmail={testRecipient(await adminEmail())}
     />
   );
 }

@@ -120,7 +120,10 @@ export default defineConfig({
           RESEND_SEGMENT_ID: "",
           // tests/e2e/updates.spec.ts signs in to /admin as the E2E test user.
           // Only this test server treats that user as an admin.
-          ...(testEnv.E2E_ADMIN_EMAIL ? { ADMIN_EMAILS: testEnv.E2E_ADMIN_EMAIL } : {}),
+          // It is also the account allowed to "Send test" (UPDATES_TEST_EMAIL).
+          ...(testEnv.E2E_ADMIN_EMAIL
+            ? { ADMIN_EMAILS: testEnv.E2E_ADMIN_EMAIL, UPDATES_TEST_EMAIL: testEnv.E2E_ADMIN_EMAIL }
+            : {}),
         },
       },
 });

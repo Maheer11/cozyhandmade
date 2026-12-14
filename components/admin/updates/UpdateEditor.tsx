@@ -33,13 +33,17 @@ export default function UpdateEditor({
   initial,
   sent,
   broadcastsEnabled,
-  adminEmail,
+  testEmail,
 }: {
   initial: UpdateDto | null;
   /** For a sent update: the exact HTML/text that went out. */
   sent?: { html: string; text: string } | null;
   broadcastsEnabled: boolean;
-  adminEmail: string;
+  /**
+   * Where "Send test" goes: the owner's own admin email (UPDATES_TEST_EMAIL).
+   * null for every other admin, who doesn't see "Send test" at all.
+   */
+  testEmail: string | null;
 }) {
   const [id, setId] = useState<string | null>(initial?.id ?? null);
   const [content, setContent] = useState<UpdateContent>({
@@ -152,23 +156,19 @@ export default function UpdateEditor({
   }
 
   /* ── Send test ── */
-  const [testTo, setTestTo] = useState(adminEmail);
   const [testing, setTesting] = useState(false);
 
   async function sendTest() {
-    if (testing) return;
+    if (testing || !testEmail) return;
     setTesting(true);
     setNotice(null);
     try {
       const savedId = await ensureSaved();
       if (!savedId) return;
-      const res = await fetch(`/api/admin/updates/${savedId}/test`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: testTo }),
-      });
+      // No address in the body: the server always sends to the owner's email.
+      const res = await fetch(`/api/admin/updates/${savedId}/test`, { method: "POST" });
       const data = await json(res);
-      setNotice(res.ok ? { kind: "ok", text: `Test sent to ${String(data.to ?? testTo)}.` } : { kind: "error", text: errorText(data, "Test not sent.") });
+      setNotice(res.ok ? { kind: "ok", text: `Test sent to ${String(data.to ?? testEmail)}.` } : { kind: "error", text: errorText(data, "Test not sent.") });
     } catch {
       setNotice({ kind: "error", text: "Test not sent. Check your connection." });
     } finally {
@@ -333,25 +333,21 @@ export default function UpdateEditor({
           {/* Sending */}
           {status !== "sent" && (
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 space-y-5">
-              <div>
-                <label htmlFor="update-test-to" className="block text-sm font-medium text-gray-700 mb-1">Send a test to</label>
-                <div className="flex gap-2">
-                  <input
-                    id="update-test-to"
-                    type="email"
-                    className={INPUT}
-                    value={testTo}
-                    onChange={(e) => setTestTo(e.target.value)}
-                    autoComplete="email"
-                  />
-                  <button type="button" className={SECONDARY} disabled={testing || !testTo.trim()} onClick={sendTest}>
-                    {testing ? "Sending…" : "Send test"}
-                  </button>
+              {/* Only the owner's admin account sees this; tests go to that account only. */}
+              {testEmail && (
+                <div>
+                  <p className="block text-sm font-medium text-gray-700 mb-1">Send a test to yourself</p>
+                  <div className="flex items-center gap-3">
+                    <button type="button" className={SECONDARY} disabled={testing} onClick={sendTest}>
+                      {testing ? "Sending…" : "Send test"}
+                    </button>
+                    <span className="text-sm text-gray-600 truncate" data-testid="test-recipient">{testEmail}</span>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1.5">Only goes to your admin email. Subject starts with [Test]. The unsubscribe link only works in the real send.</p>
                 </div>
-                <p className="text-xs text-gray-400 mt-1.5">Subject starts with [Test]. The unsubscribe link only works in the real send.</p>
-              </div>
+              )}
 
-              <div className="border-t border-gray-100 pt-5">
+              <div className={testEmail ? "border-t border-gray-100 pt-5" : ""}>
                 <button
                   type="button"
                   className={PRIMARY}
@@ -362,7 +358,7 @@ export default function UpdateEditor({
                 </button>
                 {!broadcastsEnabled && (
                   <p className="text-xs text-gray-500 mt-2">
-                    Switched off here: sending to subscribers only works on the live site with UPDATES_BROADCAST_ENABLED=true. Use Send test.
+                    Switched off here: sending to subscribers only works on the live site with UPDATES_BROADCAST_ENABLED=true.{testEmail ? " Use Send test." : ""}
                   </p>
                 )}
               </div>

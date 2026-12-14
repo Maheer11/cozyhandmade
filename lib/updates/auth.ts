@@ -16,6 +16,19 @@ export async function adminEmail(): Promise<string | null> {
   return user?.email && isAdminEmail(user.email) ? user.email : null;
 }
 
+/**
+ * Where "Send test" goes, or null if this admin may not send tests.
+ * Only the account named in UPDATES_TEST_EMAIL (the owner's admin email) can
+ * send tests, and only to itself: other admins in ADMIN_EMAILS can still write
+ * updates and send to all subscribers, but never see or use "Send test".
+ * Unset → nobody can send tests.
+ */
+export function testRecipient(admin: string | null): string | null {
+  const allowed = process.env.UPDATES_TEST_EMAIL?.trim().toLowerCase();
+  if (!allowed || !admin) return null;
+  return admin.trim().toLowerCase() === allowed ? admin.trim().toLowerCase() : null;
+}
+
 export function unauthorized(): NextResponse {
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
