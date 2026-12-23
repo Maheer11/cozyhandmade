@@ -82,24 +82,46 @@ Mobile design width 390, 16px side padding. Desktop 1440, max content width
   Display heading, intro copy, product image + price pill, milk primary + milk
   outline buttons. Desktop hero: two columns. Product grids: 2 cols mobile,
   3 at md, 4 at lg.
-- **Mobile hero (owner's decision, 2026-11-15, overrides the hero line above
-  below lg):** NO written copy (no eyebrow, heading or intro; the H1 stays
-  sr-only for screen readers and SEO). Order: product search bar
-  (components/home/MobileProductSearch) → components/home/HeroMobileCarousel,
-  modelled on the owner's second reference (2026-11-15): a one-line 24px
-  Fredoka title "**Cozi Handmade** in Ireland" (SemiBold milk + Light peach;
-  peach is only allowed on orange because 24px is large text, 4.47:1 ≥ 3:1)
-  → sideways-scrolling category tabs
-  ("All" + categories with in-stock pieces; selected = milk) → centre-focus
-  carousel (one large 3:4 card centred, neighbours peeking in smaller; white
-  price pill top-left; heart + like count top-right; name in Fredoka + the
-  category on a dark fade at the bottom) → dots → milk buttons. The carousel
-  NEVER moves on its own (swipe, tap a side card, or the dots). Price IS shown
-  (owner reversed the earlier name-only rule). Desktop keeps the full copy
-  and the single-photo carousel.
+- **Phone/tablet hero: custom order tag (owner's decision, 2026-12-22,
+  overrides the hero line above below lg; replaces the 2026-11-15 search +
+  carousel hero).** Custom orders come first. Reference:
+  `docs/redesign/custom-order-hero/` (screenshots + prototype).
+  Component: `components/home/CustomOrderHero`; options: `config/custom-order.ts`.
+  - Cream page, no orange. A peach panel (rounded bottom 32) behind the brand
+    artwork `public/images/custom-order-bg.png` (never cropped, recoloured
+    or put on white: its milk "cozi." letters need the peach). The artwork is
+    capped at 525px wide (half its pixel width, stays sharp); peach fills the
+    sides on tablets.
+  - A white tag (cut top corners, ring hole) overlaps the panel just below
+    the "cozi." letters; centred, max 480px, on tablets. The tag's shape is a
+    separate layer so open lists are never clipped.
+  - Step 1: "Have it made for you" (h2; the page h1 stays sr-only) and four
+    selectors that read as one sentence: "I'd like a [throw] in [wine red]
+    for [myself], and I need it [any time]." Burgundy "Ask for this piece",
+    then "We'll talk it through on WhatsApp before you order."
+  - Selectors are custom select-only comboboxes (`components/home/TagSelect`,
+    WAI-ARIA pattern): peach fill, brown text, burgundy arrow, 44px; colour
+    row shows a dot. Open: cream panel, burgundy border, chosen option
+    burgundy with white text; colours in two columns. One open at a time.
+  - Step 2 replaces step 1 in place: "Back", "Step 2 of 2", "Where should we
+    reply?", Your name, Email or phone, Anything else? (optional; for
+    "something else" it becomes the required "What would you like us to
+    make?" and comes first), a live "Your request" peach card, burgundy "Send
+    on WhatsApp", "Nothing to pay yet. We'll reply to talk it through."
+  - Sending works exactly like /custom-order (shared
+    `lib/custom-order/useCustomOrderSend`): the button is a real wa.me link,
+    and a keepalive POST emails the shop a copy (once per distinct request).
+  - Then the brown "How a custom order works" card (3 steps).
+  - Type for this block only (global scale unchanged): Fredoka Regular, tag
+    titles 23/28, selector labels and values 18, card title 19; inputs 16px
+    (no iOS zoom).
+  - Removed below lg: product search, carousel, hero buttons (the header
+    search icon stays) and the old "Want a piece in your colours?" card
+    (desktop keeps it). Desktop (lg+) hero is unchanged.
 - **Likes:** one per device (random device id in the browser, no personal
   data), stored in `public.product_likes` (migration 017, service-role only)
-  via POST /api/likes; counts are shown on the card. Mobile hero only.
+  via POST /api/likes. Only the old mobile hero carousel showed them, so they
+  are unused since 2026-12-22 (code kept; owner to decide).
 - Product: breadcrumb, swipeable gallery + thumbnails (desktop: gallery 60%
   left, sticky details 40% right), eyebrow category, H1, price + stock badge,
   description, size selector, peach trust tiles, accordion, "You might also

@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { whatsappLink } from "@/lib/social-links";
+import { useCustomOrderSend } from "@/lib/custom-order/useCustomOrderSend";
 
 export default function CustomOrderForm({ categories }: { categories: { id: string; name: string }[] }) {
   const [name, setName] = useState("");
@@ -12,9 +13,8 @@ export default function CustomOrderForm({ categories }: { categories: { id: stri
   const [budget, setBudget] = useState("");
 
   const categoryName = categories.find((c) => c.id === category)?.name ?? category;
-  // The last request emailed, so a double tap (or tapping again after coming
-  // back from WhatsApp without changing anything) doesn't send a second copy.
-  const lastSent = useRef<string | null>(null);
+  // Emails the shop a copy; skips a repeat of the same request (double tap).
+  const sendCopy = useCustomOrderSend();
 
   const canSubmit = name.trim() && contact.trim() && description.trim();
 
@@ -129,17 +129,8 @@ export default function CustomOrderForm({ categories }: { categories: { id: stri
               return;
             }
             // Email the shop a copy while WhatsApp opens (the link's own
-            // default action). keepalive lets the request finish even as the
-            // page hands over to WhatsApp; a failure here never blocks it.
-            const payload = JSON.stringify({ name, contact, category: categoryName, description, budget });
-            if (lastSent.current === payload) return;
-            lastSent.current = payload;
-            fetch("/api/custom-order-request", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: payload,
-              keepalive: true,
-            }).catch(() => {});
+            // default action). See useCustomOrderSend.
+            sendCopy({ name, contact, category: categoryName, description, budget });
           }}
           className={`flex items-center justify-center gap-2 w-full h-14 rounded-button
                       font-semibold text-sm tracking-wide transition-all duration-150
