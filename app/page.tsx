@@ -9,7 +9,9 @@ import HeroProductCarousel from "@/components/HeroProductCarousel";
 import { type FeaturedPieceCardData } from "@/components/FeaturedPiecesSection";
 import { createClient } from "@/lib/supabase/server";
 import { getStockedCategories } from "@/lib/db-categories";
-import CustomOrderHero from "@/components/home/CustomOrderHero";
+import MobileProductSearch, { type SearchItem } from "@/components/home/MobileProductSearch";
+import HeroMobileCarousel, { type HeroCarouselItem } from "@/components/home/HeroMobileCarousel";
+import { getLikeCounts } from "@/lib/likes-server";
 import { pickHeroRows } from "@/lib/hero";
 import PrivateAccessIntro from "@/components/intro/PrivateAccessIntro";
 import PebbleLogo from "@/components/brand/PebbleLogo";
@@ -211,6 +213,18 @@ function toRailProduct(p: DbRailProduct): RailProduct {
   };
 }
 
+/** The products columns the phone search needs. */
+interface DbSearchProduct {
+  id: string;
+  name: string;
+  image: string | null;
+  price: number;
+  original_price: number | null;
+  category: string;
+  tags: string[] | null;
+  stock_quantity: number;
+}
+
 interface DbReview {
   screenshot: string;
   platform: "whatsapp" | "instagram";
@@ -320,8 +334,8 @@ export default async function HomePage() {
   // order (products.hero_position, migration 020). With no picks in stock it
   // falls back to every product that can be bought right now, newest first,
   // the same order /products lists them. Sold-out pieces are always left out
-  // so the hero never advertises one. (`category` used to feed the phone
-  // carousel's tabs; that carousel was replaced by CustomOrderHero.)
+  // so the hero never advertises one. `category` feeds the phone carousel's
+  // category tabs.
   const showcaseQuery = (columns: string) =>
     db.from("products").select(columns).gt("stock_quantity", 0).order("created_at", { ascending: false });
   const withHero = await showcaseQuery(`${PRODUCT_CARD_COLUMNS}, category, hero_position`);
@@ -334,6 +348,9 @@ export default async function HomePage() {
       .filter((p) => !pulledProductIds.has(p.id)),
   );
   const showcaseProducts = showcaseRows.map(toProductCard);
+  // Like totals for the phone carousel: started now, awaited later, so this
+  // extra round trip overlaps the queries below instead of adding to them.
+  const heroLikesPromise = getLikeCounts(showcaseRows.map((p) => ({ source: "product" as const, id: p.id })));
 
   // Featured Pieces only, by display_order.
   const heroItems = heroPieces;
@@ -349,6 +366,37 @@ export default async function HomePage() {
   const railProducts = ((dbRail ?? []) as DbRailProduct[])
     .filter((p) => !pulledProductIds.has(p.id))
     .map(toRailProduct);
+
+  // Phone search: the whole products catalogue (everything with a product
+  // page), in stock first. Small enough to send with the page and filter on
+  // the phone as the customer types.
+  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+  const { data: dbSearch } = await db
+    .from("products")
+    .select("id, name, image, price, original_price, category, tags, stock_quantity")
+    .order("name", { ascending: true });
+  const searchItems: SearchItem[] = ((dbSearch ?? []) as DbSearchProduct[])
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      image: p.image ?? "/images/placeholder.jpg",
+      price: p.price,
+      wasPrice: p.original_price,
+      category: p.category,
+      categoryName: categoryNameById.get(p.category) ?? p.category,
+      tags: p.tags ?? [],
+      soldOut: p.stock_quantity <= 0,
+    }))
+    .sort((a, b) => Number(a.soldOut) - Number(b.soldOut));
+
+  // Phone hero carousel: the in-stock showcase plus each piece's category (for
+  // the tabs) and its like total (empty until migration 017 is applied).
+  const heroCarouselItems: HeroCarouselItem[] = showcaseRows.map((p, i) => ({
+    card: showcaseProducts[i],
+    categoryId: p.category,
+    categoryName: categoryNameById.get(p.category) ?? p.category,
+  }));
+  const heroLikes = await heroLikesPromise;
 
   // Only what the owner picked ("Show on homepage") AND that has a real photo.
   // Owner's decision (2026-12-04): no automatic fill-in and no placeholder
@@ -370,32 +418,28 @@ export default async function HomePage() {
       <PrivateAccessIntro />
 
       {/* ══════════════════════════════════════════════
-          PHONE/TABLET HERO (below lg; owner's decision 2026-12-22,
-          docs/DESIGN.md §5): custom orders first. A two-step order form
-          shaped like a shop tag, then "How a custom order works".
-          The h1 is for screen readers and search engines only; at each size
-          exactly one of the two h1s (this one, or the desktop one below) is
-          displayed.
-      ══════════════════════════════════════════════ */}
-      <div className="bg-cream lg:hidden">
-        <h1 className="sr-only">Handmade blankets, bags &amp; baby keepsakes</h1>
-        <CustomOrderHero />
-      </div>
+          HERO — orange brand block with rounded bottom corners (the dark
+          trust strip sits above the header, see components/home/TrustBar).
 
-      {/* ══════════════════════════════════════════════
-          DESKTOP HERO (lg and up) — orange brand block with rounded bottom
-          corners (the dark trust strip sits above the header, see
-          components/home/TrustBar). Two columns: eyebrow, heading, intro and
-          buttons left, photo right. The copy sits on flat orange, never on
-          the photo, so contrast is one measurable number (milk on orange
-          5.5:1). Buttons on orange are milk, never burgundy.
+          Phones/tablets (owner's decision, docs/DESIGN.md §5): NO written
+          copy. The product search comes first, then the swipeable photo
+          carousel, then the buttons. The h1 stays for screen readers and
+          search engines (sr-only below lg). From lg it is two columns (eyebrow,
+          heading, intro and buttons left, photo right). The copy sits on flat orange,
+          never on the photo, so contrast is one measurable number (milk on
+          orange 5.5:1). Buttons on orange are milk, never burgundy.
           The photo is the in-stock showcase carousel (products with stock > 0
           in the admin dashboard), with its name-and-price pill over the photo.
       ══════════════════════════════════════════════ */}
-      <section className="hidden rounded-b-block bg-orange text-milk lg:block">
+      <section className="rounded-b-block bg-orange text-milk">
         <div className="page-container grid grid-cols-1 gap-x-16 gap-y-8 pb-8 pt-8 sm:py-12 lg:grid-cols-2 lg:items-center lg:py-14">
           <div className="min-w-0 lg:max-w-xl lg:col-start-1 lg:row-start-1 lg:self-end">
+            {/* Phones/tablets: the product search, no written copy (owner). */}
+            <div className="lg:hidden">
+              <MobileProductSearch items={searchItems} />
+            </div>
             <p className="hidden type-eyebrow text-milk lg:block">Handcrafted in Ireland</p>
+            {/* sr-only below lg: still there for screen readers and search engines. */}
             <h1 className="sr-only type-display text-balance text-milk lg:not-sr-only lg:mt-4 lg:block">
               Handmade blankets, bags &amp; baby keepsakes
             </h1>
@@ -412,7 +456,22 @@ export default async function HomePage() {
               basket photo stands in, unlinked, rather than a link to nowhere. */}
           <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {showcaseProducts.length > 0 ? (
-              <HeroProductCarousel items={showcaseProducts} frameClassName={HERO_FRAME} />
+              <>
+                {/* Phones/tablets: big swipeable photos that never move on
+                    their own. Desktop keeps the one-big-photo carousel. */}
+                <div className="lg:hidden">
+                  {/* "N pieces ready to ship" + category tabs + cards with
+                      price and likes (owner's reference). */}
+                  <HeroMobileCarousel
+                    items={heroCarouselItems}
+                    categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+                    initialLikes={heroLikes}
+                  />
+                </div>
+                <div className="hidden lg:block">
+                  <HeroProductCarousel items={showcaseProducts} frameClassName={HERO_FRAME} />
+                </div>
+              </>
             ) : (
               <div className={`relative overflow-hidden rounded-block bg-brown/30 ${HERO_FRAME}`}>
                 <Image
@@ -535,11 +594,7 @@ export default async function HomePage() {
       ══════════════════════════════════════════════ */}
       <SocialProofSection reviews={reviews} />
 
-      {/* "Want a piece in your colours?": desktop only. Below lg the
-          custom order hero at the top already does this job. */}
-      <div className="hidden lg:block">
-        <MobileCustomOrderCard />
-      </div>
+      <MobileCustomOrderCard />
 
       {/* ══════════════════════════════════════════════
           NEWSLETTER — "Join the Circle"
