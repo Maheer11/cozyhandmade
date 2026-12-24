@@ -1,35 +1,33 @@
 import Image from "next/image";
 import Link from "next/link";
-import { DESKTOP_HERO_TILES, findCustomPiece } from "@/config/custom-pieces";
+import type { CustomPiece } from "@/config/custom-pieces";
 import { cn } from "@/components/ui/cn";
 import ColoursCard from "./ColoursCard";
 import { ArrowRight } from "./ui";
 
 // Desktop homepage hero, lg and up (chosen design E, 2026-12-24): heading and
-// buttons, then a mosaic of custom pieces and the "Your colours" card. Every
-// tile opens that piece's custom order. A tile without a photo is a plain
-// brand colour (milk text passes AA on it).
+// buttons, then a mosaic of custom pieces and the "Your colours" card. The
+// tiles are the first four pieces in /admin/custom-pieces order (big tile,
+// middle, right top, right bottom); each opens that piece's custom order. A
+// tile without a photo is a plain brand colour (white text passes AA on it).
+// With fewer than four pieces, an empty slot links to all custom pieces.
 
 function Tile({
-  slug,
-  title,
-  sub,
+  piece,
   fallback,
   big = false,
   className,
 }: {
-  slug: string;
-  title: string;
-  sub?: string;
+  piece: CustomPiece | undefined;
   fallback: string;
   big?: boolean;
   className?: string;
 }) {
-  const piece = findCustomPiece(slug);
   const image = piece?.image ?? null;
+  const title = piece?.name ?? "See all pieces";
   return (
     <Link
-      href={`/custom-order/${slug}`}
+      href={piece ? `/custom-order/${piece.slug}` : "/custom-order"}
       className={cn(
         "focus-ring group relative block overflow-hidden rounded-[30px] text-white",
         image ? "bg-peach" : fallback,
@@ -62,22 +60,18 @@ function Tile({
       </span>
       <span className={cn("absolute font-body font-medium", big ? "inset-x-[22px] bottom-5 text-[22px] leading-[29px]" : "inset-x-5 bottom-[18px] text-lg leading-6")}>
         {title}
-        {sub && <span className="block text-sm font-normal leading-[21px]">{sub}</span>}
       </span>
     </Link>
   );
 }
 
-export default function DesktopHero() {
-  const t = DESKTOP_HERO_TILES;
+export default function DesktopHero({ pieces }: { pieces: CustomPiece[] }) {
+  const [large, middle, rightTop, rightBottom] = pieces;
   return (
     <section aria-labelledby="desktop-hero-heading" className="page-container pt-6">
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,420px)] items-end gap-12 xl:grid-cols-[minmax(0,1fr)_480px]">
         <h1 id="desktop-hero-heading" className="font-heading text-[46px] font-semibold leading-[54px] tracking-[-0.02em] text-brown">
-          <span className="text-orange">Handmade</span>{" "}
-          <span className="relative inline-block h-[38px] w-[70px] overflow-hidden rounded-[13px] align-[-6px]">
-            <Image src="/images/tbk3.JPG" alt="" fill sizes="70px" className="object-cover" />
-          </span>
+          <span className="text-orange">Handmade</span>
           <br />
           just for you
         </h1>
@@ -103,14 +97,14 @@ export default function DesktopHero() {
       </div>
 
       <div className="mt-10 grid h-[clamp(560px,53vw,768px)] grid-cols-[5fr_5fr_4fr] gap-3.5">
-        <Tile slug={t.large.slug} title={t.large.title} sub={t.large.sub} fallback="bg-brown" big className="h-full" />
+        <Tile piece={large} fallback="bg-brown" big className="h-full" />
         <div className="flex min-h-0 flex-col gap-3.5">
           <ColoursCard />
-          <Tile slug={t.middle.slug} title={t.middle.title} fallback="bg-brown" className="min-h-0 flex-1" />
+          <Tile piece={middle} fallback="bg-brown" className="min-h-0 flex-1" />
         </div>
         <div className="flex min-h-0 flex-col gap-3.5">
-          <Tile slug={t.rightTop.slug} title={t.rightTop.title} fallback="bg-orange" className="h-[52%] shrink-0" />
-          <Tile slug={t.rightBottom.slug} title={t.rightBottom.title} fallback="bg-burgundy" className="min-h-0 flex-1" />
+          <Tile piece={rightTop} fallback="bg-orange" className="h-[52%] shrink-0" />
+          <Tile piece={rightBottom} fallback="bg-burgundy" className="min-h-0 flex-1" />
         </div>
       </div>
     </section>

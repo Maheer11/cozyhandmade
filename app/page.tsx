@@ -12,12 +12,12 @@ import PrivateAccessIntro from "@/components/intro/PrivateAccessIntro";
 import PebbleLogo from "@/components/brand/PebbleLogo";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import InStockRail, { type RailProduct } from "@/components/home/InStockRail";
-import { MobileCustomOrderCard } from "@/components/home/MobileExtras";
 import ShopHandmade, { type ShopHandmadeItem } from "@/components/home/ShopHandmade";
 import HomeBanner from "@/components/custom-order/HomeBanner";
 import PieceGrid from "@/components/custom-order/PieceGrid";
 import BespokeProcess from "@/components/custom-order/BespokeProcess";
 import DesktopHero from "@/components/custom-order/DesktopHero";
+import { getCustomPieces } from "@/lib/custom-pieces";
 import {
   FEATURED_PIECE_STOCK_SELECT,
   featuredPieceMaxQuantity,
@@ -223,6 +223,10 @@ export default async function HomePage() {
     .eq("show_on_homepage", true)
     .order("display_order", { ascending: true });
 
+  // Custom pieces (/admin/custom-pieces): the phone grid and the desktop tiles.
+  // Started now, awaited where they render, so the read overlaps the others.
+  const customPiecesPromise = getCustomPieces(db);
+
   // Reviews are admin-managed (/admin/reviews) — no more hardcoded array.
   const { data: dbReviews } = await db
     .from("reviews")
@@ -303,6 +307,7 @@ export default async function HomePage() {
     .map(toRailProduct);
 
   const heroLikes = await heroLikesPromise;
+  const customPieces = await customPiecesPromise;
 
   // Only what the owner picked ("Show on homepage") AND that has a real photo.
   // Owner's decision (2026-12-04): no automatic fill-in and no placeholder
@@ -333,12 +338,12 @@ export default async function HomePage() {
       ══════════════════════════════════════════════ */}
       <div className="page-container pt-1.5 lg:hidden">
         <HomeBanner />
-        <PieceGrid className="pt-5" />
+        <PieceGrid pieces={customPieces} className="pt-5" />
         <BespokeProcess className="mt-7" />
         <ShopHandmade items={shopHandmadeItems} initialLikes={heroLikes} />
       </div>
       <div className="hidden pb-12 lg:block">
-        <DesktopHero />
+        <DesktopHero pieces={customPieces} />
       </div>
 
       {/* ══════════════════════════════════════════════
@@ -421,8 +426,6 @@ export default async function HomePage() {
           REVIEWS — real customer screenshots
       ══════════════════════════════════════════════ */}
       <SocialProofSection reviews={reviews} />
-
-      <MobileCustomOrderCard />
 
       {/* ══════════════════════════════════════════════
           NEWSLETTER — "Join the Circle"

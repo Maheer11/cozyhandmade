@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   CUSTOM_PIECES,
-  DESKTOP_HERO_TILES,
   SOMETHING_ELSE_SLUG,
   WHEN_OPTIONS,
-  findCustomPiece,
   lowestPriceEUR,
   sizePriceEUR,
 } from "@/config/custom-pieces";
+import {
+  isAllowedPieceImage,
+  isReservedPieceSlug,
+  rowToCustomPiece,
+  slugifyPieceName,
+  validateCustomPieceInput,
+} from "@/lib/custom-pieces";
 
-describe("custom pieces config", () => {
+describe("custom pieces fallback list", () => {
   it("has unique, URL-safe slugs that don't clash with Something else", () => {
     const slugs = CUSTOM_PIECES.map((p) => p.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
@@ -38,7 +43,58 @@ describe("custom pieces config", () => {
     expect(WHEN_OPTIONS).toEqual(["No rush", "In a month", "Sooner"]);
   });
 
-  it("points every desktop tile at a real piece", () => {
-    for (const t of Object.values(DESKTOP_HERO_TILES)) expect(findCustomPiece(t.slug), t.slug).toBeDefined();
+  it("gives every starting piece a photo, so no desktop tile is a blank block", () => {
+    for (const p of CUSTOM_PIECES.slice(0, 4)) expect(p.image, p.slug).toBeTruthy();
+  });
+});
+
+describe("custom pieces from the admin", () => {
+  const ok = { name: "Chunky throw", tab: "Throws", image: "", image_alt: "", display_order: 3 };
+
+  it("accepts a valid piece and drops the description when there's no photo", () => {
+    expect(validateCustomPieceInput({ ...ok, image_alt: "left over" })).toEqual({
+      value: { name: "Chunky throw", tab: "Throws", image: null, image_alt: "", display_order: 3 },
+    });
+  });
+
+  it("needs a name and a known tab", () => {
+    expect(validateCustomPieceInput({ ...ok, name: "  " })).toHaveProperty("error");
+    expect(validateCustomPieceInput({ ...ok, tab: "Hats" })).toHaveProperty("error");
+    expect(validateCustomPieceInput(null)).toHaveProperty("error");
+  });
+
+  it("needs a photo description whenever there is a photo", () => {
+    const photo = "https://res.cloudinary.com/demo/image/upload/v1/custom-pieces/a.jpg";
+    expect(validateCustomPieceInput({ ...ok, image: photo })).toHaveProperty("error");
+    expect(validateCustomPieceInput({ ...ok, image: photo, image_alt: "A red throw" })).toHaveProperty("value");
+  });
+
+  it("only allows site photos and Cloudinary uploads", () => {
+    expect(isAllowedPieceImage("/images/tbk1.JPG")).toBe(true);
+    expect(isAllowedPieceImage("https://res.cloudinary.com/x/image/upload/a.jpg")).toBe(true);
+    expect(isAllowedPieceImage("http://res.cloudinary.com/x/a.jpg")).toBe(false);
+    expect(isAllowedPieceImage("https://example.com/a.jpg")).toBe(false);
+    expect(isAllowedPieceImage("/images/../secret")).toBe(false);
+    expect(isAllowedPieceImage("javascript:alert(1)")).toBe(false);
+  });
+
+  it("rejects an order that isn't a whole number from 0 to 9999", () => {
+    expect(validateCustomPieceInput({ ...ok, display_order: -1 })).toHaveProperty("error");
+    expect(validateCustomPieceInput({ ...ok, display_order: 1.5 })).toHaveProperty("error");
+    expect(validateCustomPieceInput({ ...ok, display_order: 10000 })).toHaveProperty("error");
+  });
+
+  it("makes URL-safe links from names", () => {
+    expect(slugifyPieceName("Top-handle bag")).toBe("top-handle-bag");
+    expect(slugifyPieceName("  Café   Throw!! ")).toBe("cafe-throw");
+    expect(slugifyPieceName("***")).toBe("");
+    expect(isReservedPieceSlug(SOMETHING_ELSE_SLUG)).toBe(true);
+  });
+
+  it("turns a table row into a piece with the shared sizes and no price", () => {
+    const piece = rowToCustomPiece({ slug: "x", name: "X", tab: "Bags", image: null, image_alt: "", display_order: 0 });
+    expect(piece).toMatchObject({ slug: "x", tab: "Bags", image: null, shippingWeightGrams: null });
+    expect(piece.sizes.length).toBeGreaterThan(0);
+    expect(lowestPriceEUR(piece)).toBeNull();
   });
 });

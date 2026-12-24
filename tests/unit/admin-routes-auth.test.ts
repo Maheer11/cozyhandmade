@@ -26,6 +26,8 @@ type Handler = (request: Request, ctx: { params: Promise<Record<string, string>>
 const ROUTES: Array<{ path: string; load: () => Promise<Record<string, unknown>>; params?: Record<string, string> }> = [
   { path: "categories", load: () => import("@/app/api/admin/categories/route") },
   { path: "categories/[id]", load: () => import("@/app/api/admin/categories/[id]/route"), params: { id: "throws" } },
+  { path: "custom-pieces", load: () => import("@/app/api/admin/custom-pieces/route") },
+  { path: "custom-pieces/[slug]", load: () => import("@/app/api/admin/custom-pieces/[slug]/route"), params: { slug: "chunky-throw" } },
   { path: "featured-pieces", load: () => import("@/app/api/admin/featured-pieces/route") },
   { path: "featured-pieces/[id]", load: () => import("@/app/api/admin/featured-pieces/[id]/route"), params: { id: "x" } },
   { path: "hero", load: () => import("@/app/api/admin/hero/route") },

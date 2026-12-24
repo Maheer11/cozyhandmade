@@ -23,7 +23,6 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import {
   CUSTOM_ORDER_PAYMENTS_OPEN,
   CUSTOM_ORDER_TERMS_HREF,
-  CUSTOM_PIECES,
   WHEN_OPTIONS,
   lowestPriceEUR,
   sizePriceEUR,
@@ -71,10 +70,18 @@ function useIsClient(): boolean {
   return useSyncExternalStore(subscribeNoop, () => true, () => false);
 }
 
-export default function CustomOrderFlow({ slug }: { slug: string }) {
+/**
+ * piece: the piece being ordered, or null for "Something else".
+ * sameTab: the pieces under the same tab, for the thumbnails on the first step.
+ */
+export default function CustomOrderFlow({ slug, piece, sameTab }: {
+  slug: string;
+  piece: CustomPiece | null;
+  sameTab: CustomPiece[];
+}) {
   const isClient = useIsClient();
   if (!isClient) return <FlowPlaceholder />;
-  return <Flow slug={slug} />;
+  return <Flow slug={slug} piece={piece} sameTab={sameTab} />;
 }
 
 /** Same height as the first step's header and photo, so nothing jumps. */
@@ -87,8 +94,7 @@ export function FlowPlaceholder() {
   );
 }
 
-function Flow({ slug }: { slug: string }) {
-  const piece = CUSTOM_PIECES.find((p) => p.slug === slug) ?? null;
+function Flow({ slug, piece, sameTab }: { slug: string; piece: CustomPiece | null; sameTab: CustomPiece[] }) {
   const steps: readonly Step[] = piece ? PIECE_STEPS : OTHER_STEPS;
 
   const router = useRouter();
@@ -155,7 +161,7 @@ function Flow({ slug }: { slug: string }) {
       <StepHeader title={title} stepLabel={stepLabel} onBack={back} />
       {piece ? (
         step === "details" ? (
-          <PieceDetails piece={piece} draft={draft} update={update} onNext={() => goTo("delivery")} />
+          <PieceDetails piece={piece} sameTab={sameTab} draft={draft} update={update} onNext={() => goTo("delivery")} />
         ) : step === "delivery" ? (
           <PieceDelivery piece={piece} draft={draft} update={update} onNext={() => goTo("payment")} />
         ) : (
@@ -261,8 +267,9 @@ function whenLine(when: string): string {
 
 /* ── F2: the piece ───────────────────────────────────────────────────────── */
 
-function PieceDetails({ piece, draft, update, onNext }: {
+function PieceDetails({ piece, sameTab, draft, update, onNext }: {
   piece: CustomPiece;
+  sameTab: CustomPiece[];
   draft: CustomOrderDraft;
   update: (p: Partial<CustomOrderDraft>) => void;
   onNext: () => void;
@@ -270,7 +277,6 @@ function PieceDetails({ piece, draft, update, onNext }: {
   const { formatAmount } = useCurrency();
   const [errors, setErrors] = useState<{ size?: string; colours?: string }>({});
   const ids = useId();
-  const sameTab = CUSTOM_PIECES.filter((p) => p.tab === piece.tab);
 
   const price = draft.size ? sizePriceEUR(piece, draft.size) : lowestPriceEUR(piece);
   const priceLabel = draft.size || (price != null ? "From" : "Price");

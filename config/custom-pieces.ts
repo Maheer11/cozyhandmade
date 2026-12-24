@@ -7,8 +7,10 @@
 // - every price is null: no price has been set yet. A null price is shown as
 //   "Price to be confirmed", never as €0.00
 // - shippingWeightGrams is null: delivery shows "To be confirmed" until set
-// - photos are existing site photos that match the piece; null shows a plain
-//   colour block instead of a photo
+// - the pieces and their photos are edited in /admin/custom-pieces (table
+//   custom_pieces, migration 023); the list below is only the fallback until
+//   that migration is applied. A piece without a photo shows a plain colour
+//   block
 //
 // Card payment for custom pieces needs the backend (Phase 2). Until then
 // CUSTOM_ORDER_PAYMENTS_OPEN stays false and the payment step says so.
@@ -36,7 +38,7 @@ export interface CustomPiece {
   slug: string;
   name: string;
   tab: CustomPieceTab;
-  /** Site photo (public/), or null for a plain colour block. */
+  /** Photo URL (Cloudinary or a /images/ site photo), or null for a plain colour block. */
   image: string | null;
   /** Required when image is set. */
   imageAlt: string;
@@ -52,87 +54,42 @@ const SIZES: CustomPieceSize[] = [
   { name: "XL", priceEUR: null },
 ];
 
+/**
+ * A piece with the shared sizes. Sizes, prices and parcel weights per piece
+ * come with the custom order backend (Phase 2).
+ */
+export function makeCustomPiece(
+  slug: string,
+  name: string,
+  tab: CustomPieceTab,
+  image: string | null,
+  imageAlt: string,
+): CustomPiece {
+  return { slug, name, tab, image, imageAlt: image ? imageAlt : "", sizes: SIZES, shippingWeightGrams: null };
+}
+
+const TOTE_PHOTO =
+  "https://res.cloudinary.com/dr8tokw2e/image/upload/f_auto,q_auto,w_1600,c_limit/v1784120497/new-in-product/v9qvjiptopdjx2ymp9xp.jpg";
+
+/**
+ * The starting pieces. Once migration 023 is applied the site reads the
+ * pieces from the custom_pieces table (edited in /admin/custom-pieces), and
+ * this list is only the fallback while the table doesn't exist yet. The
+ * migration seeds the same pieces in the same order.
+ */
 export const CUSTOM_PIECES: CustomPiece[] = [
-  {
-    slug: "chunky-throw",
-    name: "Chunky throw",
-    tab: "Throws",
-    image: "/images/tbk1.JPG",
-    imageAlt: "A wine red chunky knit throw over a white sofa",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "tasselled-throw",
-    name: "Tasselled throw",
-    tab: "Throws",
-    image: "/images/TB1.jpg",
-    imageAlt: "A navy chunky throw with tassels on a sofa",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "soft-baby-blanket",
-    name: "Soft baby blanket",
-    tab: "Baby",
-    image: "/images/newhome2.jpg",
-    imageAlt: "Pink and lilac baby blankets tied with ribbon",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "top-handle-bag",
-    name: "Top-handle bag",
-    tab: "Bags",
-    image: null,
-    imageAlt: "",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "moses-basket",
-    name: "Moses basket",
-    tab: "Baskets",
-    image: null,
-    imageAlt: "",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "striped-throw",
-    name: "Striped throw",
-    tab: "Throws",
-    image: "/images/blanket-room2.jpg",
-    imageAlt: "A mustard and white striped chunky throw on an armchair",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "striped-baby-blanket",
-    name: "Striped baby blanket",
-    tab: "Baby",
-    image: "/images/baby-blanket.jpg",
-    imageAlt: "A lilac, pink and white striped baby blanket in a cot",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
-  {
-    slug: "small-basket",
-    name: "Small basket",
-    tab: "Baskets",
-    image: "/images/newhome1.jpg",
-    imageAlt: "Three small crochet baskets stacked on a table",
-    sizes: SIZES,
-    shippingWeightGrams: null,
-  },
+  makeCustomPiece("chunky-throw", "Chunky throw", "Throws", "/images/tbk1.JPG", "A wine red chunky knit throw over a white sofa"),
+  makeCustomPiece("top-handle-bag", "Top-handle bag", "Bags", TOTE_PHOTO, "A brown crochet tote bag with a long tassel and a Cozi tag"),
+  makeCustomPiece("moses-basket", "Moses basket", "Baskets", "/images/newhome1.jpg", "Crochet baskets stacked on a table"),
+  makeCustomPiece("striped-baby-blanket", "Striped baby blanket", "Baby", "/images/baby-blanket.jpg", "A lilac, pink and white striped baby blanket in a cot"),
+  makeCustomPiece("tasselled-throw", "Tasselled throw", "Throws", "/images/TB1.jpg", "A navy chunky throw with tassels on a sofa"),
+  makeCustomPiece("soft-baby-blanket", "Soft baby blanket", "Baby", "/images/newhome2.jpg", "Pink and lilac baby blankets tied with ribbon"),
+  makeCustomPiece("striped-throw", "Striped throw", "Throws", "/images/blanket-room2.jpg", "A mustard and white striped chunky throw on an armchair"),
+  makeCustomPiece("small-basket", "Small basket", "Baskets", "/images/newhome1.jpg", "Three small crochet baskets stacked on a table"),
 ];
 
 /** The "Something else" request (no payment): /custom-order/something-else. */
 export const SOMETHING_ELSE_SLUG = "something-else";
-
-export function findCustomPiece(slug: string): CustomPiece | undefined {
-  return CUSTOM_PIECES.find((p) => p.slug === slug);
-}
 
 /** The lowest set price of a piece, or null when none is set. */
 export function lowestPriceEUR(piece: CustomPiece): number | null {
@@ -145,11 +102,3 @@ export function sizePriceEUR(piece: CustomPiece, size: string): number | null {
   const p = piece.sizes.find((s) => s.name === size)?.priceEUR ?? null;
   return p != null && p > 0 ? p : null;
 }
-
-/** Desktop homepage tiles (design E), by slug. */
-export const DESKTOP_HERO_TILES = {
-  large: { slug: "chunky-throw", title: "Throw", sub: "Chunky, soft and made to your size and colours" },
-  middle: { slug: "top-handle-bag", title: "Bag" },
-  rightTop: { slug: "moses-basket", title: "Moses basket" },
-  rightBottom: { slug: "striped-baby-blanket", title: "Baby blanket" },
-} as const;
