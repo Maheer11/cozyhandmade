@@ -9,14 +9,13 @@ export default async function AdminCategoriesPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabase as any;
 
-  const [{ data: categories }, { data: products }, { data: customProducts }] = await Promise.all([
+  const [{ data: categories }, { data: products }] = await Promise.all([
     db.from("categories").select("*").order("display_order", { ascending: true }) as Promise<{ data: DbCategory[] | null }>,
     db.from("products").select("category") as Promise<{ data: { category: string }[] | null }>,
-    db.from("custom_products").select("category") as Promise<{ data: { category: string }[] | null }>,
   ]);
 
   const productCounts = new Map<string, number>();
-  for (const p of [...(products ?? []), ...(customProducts ?? [])]) {
+  for (const p of products ?? []) {
     productCounts.set(p.category, (productCounts.get(p.category) ?? 0) + 1);
   }
 

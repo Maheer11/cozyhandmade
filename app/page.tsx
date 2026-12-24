@@ -3,7 +3,6 @@ import NewsletterForm from "@/components/NewsletterForm";
 import ScrollReveal from "@/components/ScrollReveal";
 import SocialProofSection, { type Review } from "@/components/SocialProofSection";
 import heroImage from "@/public/images/newhome1.jpg";
-import BelovedPiecesShowcase from "@/components/BelovedPiecesShowcase";
 import HomeFeaturedGrid from "@/components/HomeFeaturedGrid";
 import HeroProductCarousel from "@/components/HeroProductCarousel";
 import { type FeaturedPieceCardData } from "@/components/FeaturedPiecesSection";
@@ -19,7 +18,6 @@ import CategoryTiles from "@/components/home/CategoryTiles";
 import InStockRail, { type RailProduct } from "@/components/home/InStockRail";
 import { MobileCustomOrderCard } from "@/components/home/MobileExtras";
 import Button from "@/components/ui/Button";
-import { mapCustomProduct, type DbCustomProduct } from "@/lib/db-custom-products";
 import {
   FEATURED_PIECE_STOCK_SELECT,
   featuredPieceMaxQuantity,
@@ -277,11 +275,6 @@ export default async function HomePage() {
   const supabase = await createClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabase as any;
-  const { data: dbCustom } = await db
-    .from("custom_products")
-    .select("*")
-    .order("display_order", { ascending: true });
-
   // ── Homepage "Featured pieces" grid ──
   // ONLY what the owner adds in /admin/featured-pieces and switches "Show on
   // homepage" on for, in their display order. Owner's decision (2026-12-04):
@@ -300,7 +293,6 @@ export default async function HomePage() {
     .select("*")
     .order("display_order", { ascending: true });
 
-  const customProducts = ((dbCustom ?? []) as DbCustomProduct[]).map(mapCustomProduct);
   const reviews: Review[] = (dbReviews ?? []).map((r: DbReview) => ({
     screenshot: r.screenshot,
     platform: r.platform,
@@ -548,13 +540,6 @@ export default async function HomePage() {
           FEATURED PIECES — /admin/featured-pieces items with "Show on homepage" on, sold out last
       ══════════════════════════════════════════════ */}
       <HomeFeaturedGrid items={homepageItems} />
-
-      {/* ══════════════════════════════════════════════
-          OUR BELOVED PIECES — Apple-style Showcase
-      ══════════════════════════════════════════════ */}
-      {customProducts.length > 0 && (
-        <BelovedPiecesShowcase products={customProducts} />
-      )}
 
       {/* ══════════════════════════════════════════════
           OUR STORY — the company's four promises, beside a studio photo
