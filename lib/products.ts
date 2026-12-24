@@ -22,9 +22,8 @@ export interface Product {
   variantPrice: Record<string, number>;
   /** Option → photo URL (one of `images`); the product page gallery jumps to it. Display only. */
   variantImage?: Record<string, string>;
-  // Billable shipping weight — null/undefined means unknown (custom_products
-  // has no such column at all; regular products may not have it filled in
-  // yet). lib/checkout/shipping.ts's calculateShipping() treats both the
+  // Billable shipping weight — null/undefined means unknown (the product may
+  // not have it filled in yet). lib/checkout/shipping.ts's calculateShipping() treats both the
   // same way: fall back to DEFAULT_ITEM_WEIGHT_GRAMS, never to 0.
   shippingWeightGrams?: number | null;
 }

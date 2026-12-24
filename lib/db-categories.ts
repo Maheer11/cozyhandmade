@@ -59,23 +59,19 @@ export async function getCategories(supabase: any): Promise<Category[]> {
  * Only the categories that actually hold at least one product — for
  * storefront navigation, where a link to an empty category is a dead end.
  *
- * Counts BOTH catalogues, matching what /products itself lists (it merges
- * custom_products with products), so a category shown in the nav always has
- * something behind it when the filter runs. A category appears and disappears
+ * Counts the products catalogue, matching what /products itself lists, so a
+ * category shown in the nav always has something behind it when the filter
+ * runs. A category appears and disappears
  * on its own as stock changes, with no admin step.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function getStockedCategories(supabase: any): Promise<Category[]> {
-  const [{ data: rows }, { data: products }, { data: customProducts }] = await Promise.all([
+  const [{ data: rows }, { data: products }] = await Promise.all([
     supabase.from("categories").select("*"),
     supabase.from("products").select("category, image, created_at"),
-    supabase.from("custom_products").select("category, image, created_at"),
   ]);
 
-  const all = [
-    ...((products ?? []) as ProductImageSource[]),
-    ...((customProducts ?? []) as ProductImageSource[]),
-  ];
+  const all = (products ?? []) as ProductImageSource[];
   const stocked = new Set(all.map((p) => p.category));
 
   return mapCategoriesWithFallback((rows ?? []) as DbCategory[], all)

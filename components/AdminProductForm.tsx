@@ -7,7 +7,6 @@ import type { DbProduct } from "@/lib/db-products";
 import type { Category } from "@/lib/products";
 
 interface FormState {
-  productType: "regular" | "custom";
   name: string;
   price: string;
   original_price: string;
@@ -29,7 +28,6 @@ interface FormState {
   variant_price: Record<string, number>;
   /** Option → photo URL from `images`; the product page gallery jumps to it. */
   variant_image: Record<string, string>;
-  display_order: string;
 }
 
 function variantKey(color: string, size: string) {
@@ -60,7 +58,6 @@ export interface ProductPrefill {
 
 function defaultState(product?: DbProduct, prefill?: ProductPrefill, categories?: Category[]): FormState {
   return {
-    productType:    "regular",
     name:           product?.name           ?? prefill?.name ?? "",
     price:          product?.price.toString()         ?? prefill?.price ?? "",
     original_price: product?.original_price?.toString() ?? "",
@@ -81,7 +78,6 @@ function defaultState(product?: DbProduct, prefill?: ProductPrefill, categories?
     variant_stock:  (product?.variant_stock as Record<string, number>) ?? {},
     variant_price:  (product?.variant_price as Record<string, number>) ?? prefill?.variant_price ?? {},
     variant_image:  (product?.variant_image as Record<string, string> | undefined) ?? {},
-    display_order:  "0",
   };
 }
 
@@ -229,33 +225,21 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
       images:         form.images.length ? form.images : [form.image],
     };
 
-    const payload = form.productType === "custom"
-      ? {
-          ...basePayload,
-          stock_quantity: 0,
-          in_stock: true,
-          colors: [],
-          sizes: [],
-          variant_stock: {},
-          variant_price: {},
-          display_order: parseInt(form.display_order) || 0,
-        }
-      : {
-          ...basePayload,
-          stock_quantity: computedStock,
-          colors:         form.colors,
-          sizes:          form.sizes,
-          variant_stock:  form.variant_stock,
-          variant_price:  form.variant_price,
-          variant_image:  variantImage,
-          featured:       form.featured,
-          show_on_homepage: form.show_on_homepage,
-          is_handmade:    form.is_handmade,
-          shipping_weight_grams: form.shipping_weight_grams.trim() ? parseInt(form.shipping_weight_grams) : null,
-        };
+    const payload = {
+      ...basePayload,
+      stock_quantity: computedStock,
+      colors:         form.colors,
+      sizes:          form.sizes,
+      variant_stock:  form.variant_stock,
+      variant_price:  form.variant_price,
+      variant_image:  variantImage,
+      featured:       form.featured,
+      show_on_homepage: form.show_on_homepage,
+      is_handmade:    form.is_handmade,
+      shipping_weight_grams: form.shipping_weight_grams.trim() ? parseInt(form.shipping_weight_grams) : null,
+    };
 
-    const endpoint = form.productType === "custom" ? "custom-products" : "products";
-    const url    = isEdit ? `/api/admin/${endpoint}/${product!.id}` : `/api/admin/${endpoint}`;
+    const url    = isEdit ? `/api/admin/products/${product!.id}` : "/api/admin/products";
     const method = isEdit ? "PATCH" : "POST";
     const res    = await fetch(url, {
       method,
@@ -273,11 +257,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
     // Point the source Featured Piece at the product just created, so the two
     // share one stock counter instead of drifting apart (migration 013). This
     // is what makes the flow a link rather than a duplicate.
-    //
-    // Custom products are excluded deliberately: they live in their own table,
-    // and featured_pieces.product_id is a foreign key into `products`, so
-    // linking one would be rejected by the database.
-    if (fromFeaturedPieceId && endpoint === "products" && json.id) {
+    if (fromFeaturedPieceId && json.id) {
       await fetch(`/api/admin/featured-pieces/${fromFeaturedPieceId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -654,38 +634,6 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
         </div>
       )}
 
-      {/* Product Type Toggle */}
-      <div className="flex items-center gap-3 p-4 rounded-lg bg-gray-50 border border-gray-200">
-        <p className="text-sm font-medium text-gray-700">Product Type:</p>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => set("productType", "regular")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              form.productType === "regular"
-                ? "bg-gray-800 text-white"
-                : "bg-white text-gray-700 border border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            New Product (Stock)
-          </button>
-          <button
-            type="button"
-            onClick={() => set("productType", "custom")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              form.productType === "custom"
-                ? "text-white"
-                : "bg-white text-gray-700 border border-gray-200 hover:border-gray-300"
-            }`}
-            style={{
-              backgroundColor: form.productType === "custom" ? "#8B2035" : "white"
-            }}
-          >
-            Custom Product (Beloved Piece)
-          </button>
-        </div>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         {/* ── Left: main fields ── */}
@@ -731,7 +679,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
           {/* The shop prices a product with sizes/options by the selected
               option's own price (ProductDetail, ProductCard, checkout
               repricing), so a change to this field alone can look ignored. */}
-          {form.productType !== "custom" && form.sizes.length > 0 && (
+          {form.sizes.length > 0 && (
             <p className="-mt-2 text-xs text-amber-700">
               This product has sizes/options. The shop shows and charges each option&apos;s own
               price from &quot;Price per size&quot; below. Options with a blank price use this price.
@@ -739,26 +687,24 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
             </p>
           )}
 
-          {/* Shipping weight — Regular Products Only (drives weight-based
-              shipping cost at checkout; see lib/checkout/shipping.ts) */}
-          {form.productType === "regular" && (
-            <div>
-              <label className={labelCls}>Shipping weight (grams)</label>
-              <input
-                type="number"
-                value={form.shipping_weight_grams}
-                onChange={(e) => set("shipping_weight_grams", e.target.value)}
-                className={inputCls}
-                placeholder="e.g. 1200"
-                min={0}
-              />
-              <p className="text-xs text-gray-400 mt-1">
-                Billable weight in grams. Blankets are bulky and light, so carriers usually charge on
-                volumetric weight rather than actual weight. Enter whatever weight your carrier actually
-                bills for this item, not what the scales say.
-              </p>
-            </div>
-          )}
+          {/* Shipping weight (drives weight-based shipping cost at
+              checkout; see lib/checkout/shipping.ts) */}
+          <div>
+            <label className={labelCls}>Shipping weight (grams)</label>
+            <input
+              type="number"
+              value={form.shipping_weight_grams}
+              onChange={(e) => set("shipping_weight_grams", e.target.value)}
+              className={inputCls}
+              placeholder="e.g. 1200"
+              min={0}
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              Billable weight in grams. Blankets are bulky and light, so carriers usually charge on
+              volumetric weight rather than actual weight. Enter whatever weight your carrier actually
+              bills for this item, not what the scales say.
+            </p>
+          </div>
 
           {/* Category */}
           <div>
@@ -774,24 +720,8 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
             </select>
           </div>
 
-          {/* Display Order — Custom Products Only */}
-          {form.productType === "custom" && (
-            <div>
-              <label className={labelCls}>Display Order in Showcase</label>
-              <input
-                type="number"
-                value={form.display_order}
-                onChange={(e) => set("display_order", e.target.value)}
-                className={inputCls}
-                placeholder="0"
-                min={0}
-              />
-              <p className="text-xs text-gray-400 mt-1">Lower number = appears first in carousel</p>
-            </div>
-          )}
-
-          {/* ── Inventory — Regular Products Only ── */}
-          {form.productType === "regular" && <InventorySection form={form} set={set} />}
+          {/* ── Inventory ── */}
+          <InventorySection form={form} set={set} />
 
           {/* Description */}
           <div>
@@ -829,8 +759,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
             />
           </div>
 
-          {/* Toggles — Regular Products Only */}
-          {form.productType === "regular" && (
+          {/* Toggles */}
             <div className="space-y-3.5">
               {/* No "Show on homepage" box here any more (owner's decision,
                   2026-12-04): the homepage "Featured pieces" section only shows
@@ -867,7 +796,6 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                 <span className="text-sm text-gray-700 font-medium">Handmade</span>
               </label>
             </div>
-          )}
         </div>
 
         {/* ── Right: images ── */}
@@ -1045,7 +973,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
           className="px-6 py-2.5 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ backgroundColor: "#8B2035" }}
         >
-          {saving ? "Saving…" : isEdit ? "Save Changes" : form.productType === "custom" ? "Create Beloved Piece" : "Create Product"}
+          {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Product"}
         </button>
         <button
           type="button"

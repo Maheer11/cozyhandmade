@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
 import { getPulledProductIds, mapProduct, withPulledFromSale, type DbProduct } from "@/lib/db-products";
-import { mapCustomProduct, type DbCustomProduct } from "@/lib/db-custom-products";
 import { mapCategoriesWithFallback, type DbCategory } from "@/lib/db-categories";
 import ProductsContent from "@/components/ProductsContent";
 import type { Review } from "@/components/SocialProofSection";
@@ -23,11 +22,6 @@ export default async function ProductsPage() {
     .select("*")
     .order("created_at", { ascending: false });
 
-  const { data: customData } = await db
-    .from("custom_products")
-    .select("*")
-    .order("display_order", { ascending: true });
-
   const { data: categoryRows } = await db
     .from("categories")
     .select("*") as { data: DbCategory[] | null };
@@ -40,7 +34,6 @@ export default async function ProductsPage() {
 
   const pulled = await getPulledProductIds(db);
   const regularProducts = ((data ?? []) as DbProduct[]).map((p) => withPulledFromSale(mapProduct(p), pulled));
-  const customProducts = ((customData ?? []) as DbCustomProduct[]).map(mapCustomProduct);
   const reviews: Review[] = (dbReviews ?? []).map((r: DbReview) => ({
     screenshot: r.screenshot,
     platform: r.platform,
@@ -49,12 +42,11 @@ export default async function ProductsPage() {
     date: r.review_date ?? undefined,
   }));
 
-  // Merge custom products first, then regular products
-  const allProducts = [...customProducts, ...regularProducts];
+  const allProducts = regularProducts;
 
   const resolvedCategories = mapCategoriesWithFallback(
     categoryRows ?? [],
-    [...(data ?? []), ...(customData ?? [])]
+    data ?? []
   );
 
   // Only show categories that actually have a product in them — the
