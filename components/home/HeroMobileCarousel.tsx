@@ -123,11 +123,11 @@ export default function HeroMobileCarousel({
   return (
     <div role="region" aria-roledescription="carousel" aria-label="In-stock pieces">
       {/* Owner's wording, styled like the reference's "Made this week, by
-          hand": bold milk, then a light peach. 24px counts as large text, so
+          hand": semibold milk, then a regular peach (Poppins has no light weight loaded). 24px counts as large text, so
           peach on orange (4.47:1) passes AA here; it would fail if smaller. */}
       <p className="font-heading text-2xl leading-8 text-milk">
         <span className="font-semibold">Cozi Handmade</span>{" "}
-        <span className="font-light text-peach">in Ireland</span>
+        <span className="font-normal text-peach">in Ireland</span>
       </p>
 
       {/* Category tabs: a sideways-scrolling row, like the reference. */}

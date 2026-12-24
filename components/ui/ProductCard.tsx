@@ -7,7 +7,7 @@ import PriceTag from "./PriceTag";
 /**
  * The WHOLE card is the link: no per-card "Choose options" / "Add to bag"
  * buttons. 4:5 image, radius 24. The price sits in a frosted capsule on the
- * photo's bottom-right corner; the name (DM Sans 14) sits below, wrapping to
+ * photo's bottom-right corner; the name (Poppins 14) sits below, wrapping to
  * two lines then truncating. Presentational: callers pass the formatted price and any badges,
  * so stock and currency logic stays where it already lives.
  */

@@ -26,7 +26,7 @@ export default async function AdminHeroPage() {
     <div className="p-8">
       <div className="flex items-start justify-between gap-4 mb-7">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Homepage hero</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Homepage hero</h1>
           <p className="text-sm text-gray-500 mt-0.5 max-w-xl">
             The swipeable photos at the top of the homepage (one big photo on desktop, cards on phones).
             Pick the products and put them in order.

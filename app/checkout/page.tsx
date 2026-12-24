@@ -86,10 +86,10 @@ const ACCENT = "#8B2035";
 const STRIPE_APPEARANCE = {
   theme: "stripe" as const,
   variables: {
-    // DM Sans, with fallbacks. Stripe renders the card field inside its own
-    // iframe, which cannot see the page's next/font, so it uses DM Sans only
+    // Poppins, with fallbacks. Stripe renders the card field inside its own
+    // iframe, which cannot see the page's next/font, so it uses Poppins only
     // where the visitor's device already has it and falls back otherwise.
-    fontFamily: '"DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    fontFamily: 'Poppins, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     fontSizeBase: "16px",
     colorPrimary: ACCENT,
     colorText: "#4D1808",
@@ -361,7 +361,7 @@ function IcoWarning() {
 function LogoVisa() {
   return (
     <svg viewBox="0 0 54 20" className="h-3.5 w-auto">
-      <text x="1" y="15" fontStyle="italic" fontWeight="800" fontSize="15" fill="#1A1F71">VISA</text>
+      <text x="1" y="15" fontFamily="Arial, Helvetica, sans-serif" fontStyle="italic" fontWeight="bold" fontSize="15" fill="#1A1F71">VISA</text>
     </svg>
   );
 }
@@ -756,7 +756,7 @@ function OrderSummary({ items, totals, orderRef, estimatedDays, customsApplies }
           {/* Total — visually heaviest block, separated */}
           <div className="flex items-center justify-between px-4 py-3 rounded-tile" style={{ backgroundColor: "#4D1808" }}>
             <span className="text-xs font-semibold tracking-wide text-white uppercase">Total</span>
-            <span className="text-lg font-bold text-white tabular-nums">{totals.formattedTotal}</span>
+            <span className="text-lg font-semibold text-white tabular-nums">{totals.formattedTotal}</span>
           </div>
 
           {totals.approxTotal && (
@@ -1153,7 +1153,7 @@ function PaymentStep({
                 <div className="w-5 h-5 rounded-full bg-[#F79E1B] -ml-2.5 opacity-90" />
               </div>
               <svg viewBox="0 0 40 16" className="h-3 w-auto">
-                <text x="1" y="12" fontStyle="italic" fontWeight="800" fontSize="12" fill="white">VISA</text>
+                <text x="1" y="12" fontFamily="Arial, Helvetica, sans-serif" fontStyle="italic" fontWeight="bold" fontSize="12" fill="white">VISA</text>
               </svg>
             </div>
           </div>

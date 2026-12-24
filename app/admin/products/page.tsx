@@ -25,7 +25,7 @@ export default async function AdminProductsPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-7">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Products</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Products</h1>
           <p className="text-sm text-gray-500 mt-0.5">
             {products?.length ?? 0} items in catalogue
             <span className="mx-1.5 text-gray-300">·</span>

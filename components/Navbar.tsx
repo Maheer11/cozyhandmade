@@ -382,7 +382,7 @@ export default function Navbar({ categories }: { categories: { id: string; name:
               </svg>
               {itemCount > 0 && (
                 <span className="animate-badge-pop absolute top-0.5 right-0.5 min-w-5 h-5 px-1 bg-burgundy text-white
-                                 text-xs font-bold rounded-full flex items-center justify-center">
+                                 text-xs font-semibold rounded-full flex items-center justify-center">
                   {itemCount > 9 ? "9+" : itemCount}
                 </span>
               )}

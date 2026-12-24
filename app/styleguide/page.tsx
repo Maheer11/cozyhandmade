@@ -92,15 +92,15 @@ export default function StyleguidePage() {
 
       <Section title="Typography">
         <div className="space-y-6 rounded-card bg-white p-6 shadow-soft">
-          <div><p className="type-caption text-stone">Display 40/44 → 64/68 · Fredoka SemiBold</p><p className="type-display">Handmade blankets, bags &amp; baby keepsakes</p></div>
+          <div><p className="type-caption text-stone">Display 40/44 → 64/68 · Poppins SemiBold</p><p className="type-display">Handmade blankets, bags &amp; baby keepsakes</p></div>
           <div><p className="type-caption text-stone">H1 32/38 → 44/50</p><p className="type-h1">Bismah Tote Bag</p></div>
           <div><p className="type-caption text-stone">H2 24/30 → 32/38</p><p className="type-h2">Find your piece</p></div>
-          <div><p className="type-caption text-stone">H3 18/24 · Fredoka Medium</p><p className="type-h3">Handmade products</p></div>
-          <div><p className="type-caption text-stone">Body 16/24 · DM Sans</p><p className="type-body max-w-prose">Thoughtfully handcrafted for women who appreciate timeless style and everyday practicality. An original Cozi design, perfect for work, coffee dates, shopping or casual outings.</p></div>
+          <div><p className="type-caption text-stone">H3 18/24 · Poppins Medium</p><p className="type-h3">Handmade products</p></div>
+          <div><p className="type-caption text-stone">Body 16/24 · Poppins Regular</p><p className="type-body max-w-prose">Thoughtfully handcrafted for women who appreciate timeless style and everyday practicality. An original Cozi design, perfect for work, coffee dates, shopping or casual outings.</p></div>
           <div><p className="type-caption text-stone">Small 14/20</p><p className="type-small">Machine washable at 30°C, air dry flat</p></div>
           <div><p className="type-caption text-stone">Caption 12/16</p><p className="type-caption">No spam, ever. Unsubscribe anytime.</p></div>
           <div><p className="type-caption text-stone">Eyebrow 12/16 · caps · 0.3em</p><p className="type-eyebrow text-burgundy">Shop by category</p></div>
-          <div><p className="type-caption text-stone">Price · DM Sans</p><p className="type-h3 font-body font-semibold">€85.00</p></div>
+          <div><p className="type-caption text-stone">Price · Poppins SemiBold</p><p className="type-h3 font-body font-semibold">€85.00</p></div>
         </div>
       </Section>
 

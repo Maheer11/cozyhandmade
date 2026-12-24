@@ -910,7 +910,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
               <div className="mb-3 space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-500 tracking-wide uppercase">Uploading…</span>
-                  <span className="text-xs font-bold tabular-nums" style={{ color: "#8B2035" }}>{moreProgress}%</span>
+                  <span className="text-xs font-semibold tabular-nums" style={{ color: "#8B2035" }}>{moreProgress}%</span>
                 </div>
                 <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "#F5EDE0" }}>
                   <div

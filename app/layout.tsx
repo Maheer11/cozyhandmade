@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fredoka, DM_Sans } from "next/font/google";
+import { Poppins } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/components/CartContext";
 import { CurrencyProvider } from "@/lib/currency/CurrencyContext";
@@ -17,17 +17,14 @@ import CartDrawer from "@/components/CartDrawer";
 import KeyboardAware from "@/components/KeyboardAware";
 import { introPreflightScript } from "@/lib/intro";
 
-// Headings: Fredoka (variable, weights 300-700). Body/UI/prices: DM Sans
-// (variable). Both self-hosted by next/font; the CSS variables feed
-// --font-heading / --font-body in globals.css, which carry the fallbacks.
-const fredoka = Fredoka({
-  variable: "--font-fredoka",
-  subsets: ["latin"],
-  display: "swap",
-});
-
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
+// One typeface for everything: Poppins, self-hosted by next/font. It is not a
+// variable font, so only the weights the site uses are loaded: 400 (body),
+// 500 and 600 (headings, labels, emphasis). There is no 700: bold would be
+// faked by the browser, so the site uses 600 instead. The CSS variable feeds
+// --font-heading and --font-body in globals.css, which carry the fallbacks.
+const poppins = Poppins({
+  variable: "--font-poppins",
+  weight: ["400", "500", "600"],
   subsets: ["latin"],
   display: "swap",
 });
@@ -62,7 +59,7 @@ export default async function RootLayout({
   return (
     // suppressHydrationWarning: the <head> script below may add data-intro to
     // <html> before React hydrates; that attribute is intentional.
-    <html lang="en" className={`${fredoka.variable} ${dmSans.variable}`} suppressHydrationWarning>
+    <html lang="en" className={poppins.variable} suppressHydrationWarning>
       <head>
         {/* "Private access" intro: decide before first paint whether to show
             it (first visit to "/" only), so the store never flashes first.

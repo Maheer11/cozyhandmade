@@ -37,9 +37,10 @@
   /* Warm, soft shadow only — never grey or hard. */
   --shadow-soft: 0 4px 16px rgba(77, 24, 8, 0.08);
 
-  /* Fonts: Fredoka headings, DM Sans everything else. */
-  --font-heading: var(--font-fredoka), "Fredoka", ui-rounded, "Nunito", system-ui, sans-serif;
-  --font-body: var(--font-dm-sans), "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Fonts: Poppins for headings and everything else (weights 400/500/600).
+     Two tokens are kept so headings can diverge again later. */
+  --font-heading: var(--font-poppins), "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: var(--font-poppins), "Poppins", system-ui, -apple-system, "Segoe UI", sans-serif;
   /* San Francisco on Apple devices; kept for checkout UI until Phase 5. */
   --font-ios: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -48,7 +49,7 @@
 /* ── Type scale (mobile → desktop at lg) ──
    Display 40/44→64/68 · H1 32/38→44/50 · H2 24/30→32/38 · H3 18/24 ·
    Body 16/24 · Small 14/20 · Caption 12/16 · Eyebrow 12/16 caps, 0.3em.
-   Headings are Fredoka SemiBold (H3 Medium); everything else DM Sans.
+   All Poppins: headings SemiBold 600 (H3 Medium 500), body Regular 400.
    Tailwind's own text-xs…2xl keep their defaults (12/14/16/18/20/24). */
 @utility type-display {
   font-family: var(--font-heading); font-weight: 600;
@@ -154,8 +155,15 @@ html[data-keyboard-open] body {
   padding-bottom: var(--keyboard-inset, 0px);
 }
 
-/* Fredoka has no italic, and a synthesised slant on a rounded face looks
-   broken. Headings that were set in italic stay upright. */
+/* Browser defaults make <strong>, <b> and table header cells bold (700),
+   a weight that isn't loaded, so the browser would fake it. Use 600 instead.
+   In the base layer, so a weight utility on the element still wins. */
+@layer base {
+  b, strong, th { font-weight: 600; }
+}
+
+/* Only upright Poppins is loaded, so an italic heading would be a slant
+   faked by the browser. Headings that were set in italic stay upright. */
 [class~="font-heading"][class~="italic"],
 [class~="font-heading"] i,
 [class~="font-heading"] em { font-style: normal; }

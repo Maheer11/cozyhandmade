@@ -104,7 +104,7 @@ export default async function OrdersPage() {
                                       rounded-full border font-body ${STATUS_STYLES[order.status] ?? STATUS_STYLES.pending}`}>
                       {order.status}
                     </span>
-                    <p className="text-sm font-bold text-brown">
+                    <p className="text-sm font-semibold text-brown">
                       €{order.total_amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                   </div>

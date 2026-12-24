@@ -138,7 +138,7 @@ export default async function AccountPage() {
             {/* Avatar + name + spend */}
             <div className="flex items-center gap-4 mb-5">
               <div
-                className="w-16 h-16 rounded-full flex items-center justify-center shrink-0 text-white font-bold text-2xl font-body"
+                className="w-16 h-16 rounded-full flex items-center justify-center shrink-0 text-white font-semibold text-2xl font-body"
                 style={{ backgroundColor: cfg.color }}
               >
                 {(profile?.full_name as string | undefined)?.[0]?.toUpperCase()
@@ -158,7 +158,7 @@ export default async function AccountPage() {
                 <p className="text-xs text-stone font-body">Total lifetime spend</p>
               </div>
               <div className="text-right shrink-0">
-                <p className="text-xl font-bold text-brown">{(profile?.coin_balance ?? 0).toLocaleString()}</p>
+                <p className="text-xl font-semibold text-brown">{(profile?.coin_balance ?? 0).toLocaleString()}</p>
                 <p className="text-xs uppercase tracking-wide text-stone font-body">Coins</p>
               </div>
             </div>
@@ -215,7 +215,7 @@ export default async function AccountPage() {
                     )}
                     {/* Dot */}
                     <div
-                      className="w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 border-2 font-bold"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 border-2 font-semibold"
                       style={{
                         backgroundColor: isActive || isReached ? tcfg.color : "white",
                         borderColor:     isActive || isReached ? tcfg.color : "#E2DCD3",
@@ -253,7 +253,7 @@ export default async function AccountPage() {
             { label: "Coins",       value: (profile?.coin_balance ?? 0).toLocaleString() },
           ].map((s) => (
             <div key={s.label} className="bg-white rounded-card border border-peach shadow-sm p-4 text-center">
-              <p className="text-xl font-bold text-brown">{s.value}</p>
+              <p className="text-xl font-semibold text-brown">{s.value}</p>
               <p className="text-xs uppercase tracking-wide text-stone font-body mt-0.5">{s.label}</p>
             </div>
           ))}
@@ -319,7 +319,7 @@ export default async function AccountPage() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-brown">
+                    <p className="text-sm font-semibold text-brown">
                       €{order.total_amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </p>
                     <span

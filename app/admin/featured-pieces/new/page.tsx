@@ -24,7 +24,7 @@ export default async function NewFeaturedPieceItemPage() {
           </svg>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Add Featured Piece</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Add Featured Piece</h1>
           <p className="text-sm text-gray-500 mt-0.5">New card for the homepage row</p>
         </div>
       </div>
