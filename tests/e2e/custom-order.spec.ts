@@ -1,0 +1,145 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/**
+ * Custom orders (chosen design F1–F4, E). Runs against the TEST project only
+ * (playwright.config.ts guards that). Nothing is submitted for real:
+ * POST /api/custom-order-request is answered in the browser, and the payment
+ * step can't charge (card payment for custom pieces isn't open yet).
+ */
+
+const PHONE = { width: 390, height: 844 };
+
+async function skipIntro(page: Page) {
+  await page.addInitScript(() => {
+    try { localStorage.setItem("cozi_intro_v1", "1"); } catch {}
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await skipIntro(page);
+});
+
+test("phone homepage leads with custom orders, and the tabs filter the pieces", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: /Handmade pieces, made just for you/ })).toBeVisible();
+  const grid = page.locator("#custom-pieces");
+  await expect(grid.getByRole("heading", { name: "What shall we make for you?" })).toBeVisible();
+  await expect(grid.getByRole("link", { name: "Chunky throw" })).toBeVisible();
+
+  await grid.getByRole("button", { name: "Baskets" }).click();
+  await expect(grid.getByRole("button", { name: "Baskets" })).toHaveAttribute("aria-pressed", "true");
+  await expect(grid.getByRole("link", { name: "Chunky throw" })).toHaveCount(0);
+  await expect(grid.getByRole("link", { name: "Moses basket" })).toBeVisible();
+
+  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeVisible();
+  await expect(page.getByText("Choose your piece, preferred colours and desired date.")).toBeVisible();
+  await expect(page.getByText("Your piece is thoughtfully handcrafted in Ireland.")).toBeVisible();
+});
+
+test("desktop homepage shows design E and keeps the other sections", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: /Handmade\s+just for you/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start a custom order", exact: true })).toHaveAttribute("href", "/custom-order");
+  await expect(page.getByLabel("Tell us the colours you'd like.")).toBeVisible();
+  // Brief: the "Your colours" card no longer mentions WhatsApp.
+  await expect(page.locator("section[aria-labelledby='desktop-hero-heading']")).not.toContainText("WhatsApp");
+  await expect(page.locator("#newsletter")).toBeAttached();
+});
+
+test("a piece: validation, going back keeps what was typed, Dublin pickup rule, no €0.00", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/custom-order/chunky-throw");
+  await expect(page.getByRole("heading", { level: 1, name: "Chunky throw" })).toBeVisible();
+  await expect(page.getByText("1 of 3")).toBeVisible();
+
+  // Nothing chosen: both errors show.
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("Choose a size.")).toBeVisible();
+  await expect(page.getByText("Tell us your colours.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Medium" }).click();
+  await page.getByLabel("Your colours").fill("Wine red and cream");
+  await page.getByRole("button", { name: "In a month" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+
+  // F3: delivery, with the checkout's fields.
+  await expect(page.getByRole("heading", { level: 1, name: "Delivery" })).toBeVisible();
+  await expect(page).toHaveURL(/step=delivery/);
+  const pickup = page.getByRole("button", { name: "Pick up in Dublin" });
+  await expect(pickup).toHaveAttribute("aria-disabled", "true");
+
+  await page.getByLabel("First Name").fill("Test");
+  await page.getByLabel("Last Name").fill("Customer");
+  await page.getByLabel("Email Address").fill("test@example.com");
+  await page.getByLabel("Phone (for delivery updates)").fill("+353870000000");
+  await page.getByLabel("Street Address").fill("1 Test Street");
+  await page.getByLabel("City / Town").fill("Cork");
+  await page.getByLabel("Eircode or postcode").fill("T12 AB34");
+  await expect(pickup).toHaveAttribute("aria-disabled", "true");
+
+  // A Dublin address unlocks pickup, and the address stays on screen.
+  await page.getByLabel("City / Town").fill("Dublin");
+  await page.getByLabel("Eircode or postcode").fill("D02 AF30");
+  await expect(pickup).toHaveAttribute("aria-disabled", "false");
+  await pickup.click();
+  await expect(pickup).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Street Address")).toBeVisible();
+
+  // Browser Back returns to F2 with everything kept.
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1, name: "Chunky throw" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Medium" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Your colours")).toHaveValue("Wine red and cream");
+  await expect(page.getByRole("button", { name: "In a month" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByLabel("Street Address")).toHaveValue("1 Test Street");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+
+  // F4: unticked terms, no charge possible, never €0.00.
+  await expect(page.getByRole("heading", { level: 1, name: "Payment" })).toBeVisible();
+  await expect(page.getByText("3 of 3")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /I agree to the terms and conditions/ })).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Pay" })).toBeDisabled();
+  await expect(page.getByText("Dublin pickup")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/[€£$₦]\s?0[.,]00/);
+});
+
+test("Something else: email is required and the request goes to custom-order-request", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  const sent: Record<string, string>[] = [];
+  await page.route("**/api/custom-order-request", async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true } });
+  });
+
+  await page.goto("/custom-order/something-else");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("Tell us what you have in mind so we can help.")).toBeVisible();
+  await page.getByLabel("Your idea").fill("A cushion for my sofa, about 45cm");
+  await page.getByLabel("Your colours").fill("Sage green");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Your details" })).toBeVisible();
+  await expect(page.getByText("2 of 2")).toBeVisible();
+  await page.getByLabel("Your name").fill("Sarah");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByText("Enter your email, so we can send your price.")).toBeVisible();
+  expect(sent).toHaveLength(0);
+
+  await page.getByLabel("Email").fill("sarah@example.com");
+  await page.getByRole("button", { name: "Send request" }).click();
+  await expect(page.getByRole("heading", { name: "Thank you, Sarah." })).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].contact).toBe("sarah@example.com");
+  expect(sent[0].category).toBe("Something else");
+  expect(sent[0].description).toContain("A cushion for my sofa");
+  expect(sent[0].description).toContain("Sage green");
+});
+
+test("an unknown piece is a 404", async ({ page }) => {
+  const res = await page.goto("/custom-order/not-a-piece");
+  expect(res?.status()).toBe(404);
+});

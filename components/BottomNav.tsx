@@ -12,7 +12,11 @@ import { whatsappLink } from "@/lib/social-links";
  * floating bubble wherever it doesn't.
  */
 export function isBottomNavHidden(pathname: string): boolean {
-  return /^\/products\/[^/]+$/.test(pathname) || pathname.startsWith("/checkout");
+  return (
+    /^\/products\/[^/]+$/.test(pathname) ||
+    /^\/custom-order\/[^/]+$/.test(pathname) ||
+    pathname.startsWith("/checkout")
+  );
 }
 
 // Mobile only: Home, Shop, Bag, Chat. Active = burgundy, idle = stone. Sign in /
