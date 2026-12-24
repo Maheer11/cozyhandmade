@@ -202,6 +202,11 @@ create policy "Users can view own profile"
 create policy "Users can update own profile"
   on profiles for update using (auth.uid() = id);
 
+-- ...but only these three columns (migration 022). coin_balance, tier and
+-- total_spent are written by the server alone (service role).
+revoke insert, update, delete, truncate on table profiles from anon, authenticated;
+grant update (full_name, phone, avatar_url) on table profiles to authenticated;
+
 -- Products: anyone can read (public catalogue)
 create policy "Products are publicly readable"
   on products for select using (true);
@@ -210,8 +215,10 @@ create policy "Products are publicly readable"
 create policy "Users can view own orders"
   on orders for select using (auth.uid() = user_id);
 
-create policy "Users can insert own orders"
-  on orders for insert with check (auth.uid() = user_id);
+-- No insert/update/delete for customers (migration 022): orders are only
+-- created by checkout_verified_order(), called by the Stripe webhook with the
+-- service role.
+revoke insert, update, delete, truncate on table orders from anon, authenticated;
 
 -- Order items: users see items belonging to their orders
 create policy "Users can view own order items"
