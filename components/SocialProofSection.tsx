@@ -170,7 +170,7 @@ export default function SocialProofSection({ reviews }: { reviews: Review[] }) {
       className="relative overflow-hidden py-14 lg:py-28"
       style={{ backgroundColor: "var(--color-cream)" }}
     >
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
 
         {/* ── Section header ── */}
         <div className="text-center mb-12 lg:mb-16">

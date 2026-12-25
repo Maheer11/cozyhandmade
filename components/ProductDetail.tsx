@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "./CartContext";
@@ -62,7 +62,21 @@ export default function ProductDetail({
 }) {
   const { addItem, openCart } = useCart();
   const { formatAmount } = useCurrency();
-  const [activeImg,     setActiveImg]     = useState(0);
+  // The photo for a size: the one the owner linked (admin "Photo per size"),
+  // otherwise the photo in the same position as the size (1st size → 1st
+  // photo…) when there is one. -1 = no photo for it.
+  const photoIndexFor = (size: string | null): number => {
+    if (!size) return -1;
+    const linked = product.variantImage?.[size];
+    const linkedIndex = linked ? product.images.indexOf(linked) : -1;
+    if (linkedIndex >= 0) return linkedIndex;
+    const byPosition = product.sizes.indexOf(size);
+    return byPosition >= 0 && byPosition < product.images.length ? byPosition : -1;
+  };
+  // Start on the selected size's photo, so the highlighted size and the photo
+  // agree from the first paint.
+  const initialImg = Math.max(0, photoIndexFor(product.sizes[0] ?? null));
+  const [activeImg,     setActiveImg]     = useState(initialImg);
   const [quantity,      setQuantity]      = useState(1);
   const [added,         setAdded]         = useState(false);
   const [selectedColor, setSelectedColor] = useState<string | null>(product.colors[0] ?? null);
@@ -91,6 +105,12 @@ export default function ProductDetail({
     if (el) el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
   };
 
+  // Jump (no animation) to the starting photo once the gallery has a width.
+  useEffect(() => {
+    const el = galleryRef.current;
+    if (el && initialImg > 0) el.scrollTo({ left: initialImg * el.clientWidth, behavior: "instant" });
+  }, [initialImg]);
+
   const hasVariants = product.colors.length > 0 || product.sizes.length > 0;
 
   // Stock for the currently selected combination
@@ -114,14 +134,9 @@ export default function ProductDetail({
   const handleSizeSelect  = (s: string) => {
     setSelectedSize(s);
     setQuantity(1);
-    // Slide the gallery to this option's photo: the one the owner linked
-    // (admin "Photo per size"), otherwise the photo in the same position as
-    // the size (1st size → 1st photo…) when there is one. Display only:
-    // price, stock and the bag photo don't depend on it.
-    const photo = product.variantImage?.[s];
-    const linked = photo ? product.images.indexOf(photo) : -1;
-    const byPosition = product.sizes.indexOf(s);
-    const index = linked >= 0 ? linked : byPosition < product.images.length ? byPosition : -1;
+    // Slide the gallery to this size's photo. Display only: price, stock and
+    // the bag photo don't depend on it.
+    const index = photoIndexFor(s);
     if (index >= 0) goToImage(index);
   };
 
@@ -237,7 +252,10 @@ export default function ProductDetail({
                       sizes="(max-width: 1023px) 100vw, 60vw"
                       className="object-cover"
                       priority={i === 0}
-                      loading={i === 0 ? "eager" : "lazy"}
+                      // All gallery photos load straight away: a lazy photo in
+                      // this sideways strip could stay blank after a size
+                      // button slid to it, until the page was nudged.
+                      loading="eager"
                     />
                   </div>
                 ))}
@@ -335,7 +353,7 @@ export default function ProductDetail({
                 three lines with a Read more/less toggle (same as Featured Pieces). */}
             {introSection && (
               <div className="mt-4">
-                <p className={`type-body text-stone ${descExpanded ? "" : "line-clamp-4"}`}>
+                <p className={`font-body text-sm leading-[22px] text-stone ${descExpanded ? "" : "line-clamp-4"}`}>
                   {introSection.lines.join(" ")}
                 </p>
                 <button

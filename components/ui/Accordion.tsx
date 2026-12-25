@@ -51,7 +51,7 @@ export default function Accordion({
                 </span>
               </button>
             </h3>
-            <div id={panelId} role="region" aria-labelledby={`${panelId}-btn`} hidden={!isOpen} className="pb-4 type-body text-brown">
+            <div id={panelId} role="region" aria-labelledby={`${panelId}-btn`} hidden={!isOpen} className="pb-4 font-body text-sm leading-[22px] text-brown">
               {item.content}
             </div>
           </div>

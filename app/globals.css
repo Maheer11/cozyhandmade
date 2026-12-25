@@ -24,6 +24,15 @@
      (sm 640, md 768, lg 1024, xl 1280) already match the design system. */
   --breakpoint-wide: 87rem;
 
+  /* Large screens (owner's decision, 2026-12-25: "grow in steps"). Up to 3xl
+     the content stays 1200px wide, exactly as designed. From 3xl (1632px) it
+     is 1440px, from 4xl (2240px) 1760px, so big monitors aren't half empty.
+     3xl starts at 1632px so the side gutter never drops below the 96px the
+     floating chat bubble needs ((1632 − 1536) / 2 + 48 = 96). Text sizes
+     don't grow, so lines stay readable. */
+  --breakpoint-3xl: 102rem;
+  --breakpoint-4xl: 140rem;
+
   /* Radius: 8 small · 16 inputs/tiles · 24 cards/images · 32 feature blocks ·
      pill buttons/chips/badges. Named, so Tailwind's own rounded-sm/md/lg/xl
      (used all over the codebase) are left untouched. */
@@ -96,6 +105,13 @@
   padding-inline: 1rem;
   @variant lg {
     padding-inline: 3rem;
+  }
+  @variant 3xl {
+    max-width: 96rem; /* 1440px content + 2 × 48px padding */
+  }
+  @variant 4xl {
+    max-width: 118rem; /* 1760px content + 2 × 64px padding */
+    padding-inline: 4rem;
   }
 }
 
