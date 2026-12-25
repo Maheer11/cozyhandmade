@@ -16,8 +16,12 @@ export default function SizeSelector({
   value,
   onChange,
   className,
+  overlay = false,
 }: {
   legend?: string;
+  /** On top of a photo (product gallery): smaller white pills with a shadow,
+   *  legend kept for screen readers only. Still 44px tall. */
+  overlay?: boolean;
   options: SizeOption[];
   value: string | null;
   onChange: (value: string) => void;
@@ -30,8 +34,12 @@ export default function SizeSelector({
 
   return (
     <fieldset className={className}>
-      <legend className="type-small font-semibold text-brown">{legend}</legend>
-      <div role="radiogroup" aria-label={legend} className="mt-3 flex flex-wrap gap-3">
+      <legend className={overlay ? "sr-only" : "type-small font-semibold text-brown"}>{legend}</legend>
+      <div
+        role="radiogroup"
+        aria-label={legend}
+        className={overlay ? "flex flex-wrap justify-center gap-2" : "mt-3 flex flex-wrap gap-3"}
+      >
         {options.map((o) => {
           // An unavailable option never looks selected (the two styles clashed
           // when a sold-out size was pre-selected).
@@ -45,12 +53,19 @@ export default function SizeSelector({
               disabled={o.disabled}
               onClick={() => onChange(o.value)}
               className={cn(
-                "focus-ring min-h-12 min-w-14 rounded-pill border px-6 font-body text-base font-semibold transition-colors",
+                "focus-ring rounded-pill border font-body font-semibold transition-colors",
+                overlay
+                  ? "min-h-11 px-4 text-sm shadow-soft"
+                  : "min-h-12 min-w-14 px-6 text-base",
                 o.disabled
-                  ? "cursor-not-allowed border-stone/40 bg-white/50 text-stone"
+                  ? overlay
+                    ? "cursor-not-allowed border-white/80 bg-white/90 text-stone"
+                    : "cursor-not-allowed border-stone/40 bg-white/50 text-stone"
                   : selected
                     ? "border-brown bg-brown text-cream"
-                    : "border-stone bg-white text-brown hover:border-brown",
+                    : overlay
+                      ? "border-white bg-white text-brown hover:border-brown"
+                      : "border-stone bg-white text-brown hover:border-brown",
               )}
             >
               {o.label ?? o.value}
