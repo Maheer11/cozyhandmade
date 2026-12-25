@@ -21,6 +21,7 @@ function DrawerItem({
   const [offset, setOffset] = useState(0);
   const [removing, setRemoving] = useState(false);
   const startX = useRef(0);
+  const startOffset = useRef(0);
   const dragging = useRef(false);
   const MAX = 76;
   const THRESHOLD = 48;
@@ -32,17 +33,16 @@ function DrawerItem({
 
   const onTouchStart = (e: React.TouchEvent) => {
     startX.current = e.touches[0].clientX;
+    startOffset.current = offset;
     dragging.current = true;
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
     if (!dragging.current) return;
+    // Measured from where the line was when the finger went down, so an
+    // already-open line can be swiped further or back closed smoothly.
     const delta = startX.current - e.touches[0].clientX;
-    if (delta > 0) {
-      setOffset(Math.min(delta, MAX));
-    } else {
-      setOffset((prev) => Math.max(0, prev + delta));
-    }
+    setOffset(Math.min(MAX, Math.max(0, startOffset.current + delta)));
   };
 
   const onTouchEnd = () => {
@@ -55,11 +55,19 @@ function DrawerItem({
       className={`relative overflow-hidden rounded-card transition-all duration-300
                   ${removing ? "mb-0 max-h-0 opacity-0" : "mb-3 max-h-40 opacity-100"}`}
     >
-      {/* Delete zone, revealed by the swipe */}
+      {/* Delete zone, revealed by the swipe. A real button: tapping it
+          removes the line (it used to be a label only, so nothing happened).
+          Screen readers and keyboards use the line's own ✕ instead. */}
       {offset > 0 && (
-        <div className="absolute inset-y-0 right-0 flex w-20 items-center justify-center rounded-card bg-burgundy" aria-hidden="true">
+        <button
+          type="button"
+          onClick={triggerRemove}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="absolute inset-y-0 right-0 flex w-20 items-center justify-center rounded-card bg-burgundy"
+        >
           <span className="type-caption font-semibold text-white">Remove</span>
-        </div>
+        </button>
       )}
 
       <div

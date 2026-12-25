@@ -18,8 +18,8 @@ import { parseDescription } from "@/lib/parse-featured-piece-description";
 
 const trustPoints = [
   {
-    label: "Handmade to Order",
-    description: "No two pieces are exactly alike",
+    label: "Made to order",
+    description: "Handmade to order: no two pieces are exactly alike",
     icon: (
       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42" />
@@ -27,8 +27,8 @@ const trustPoints = [
     ),
   },
   {
-    label: "Tracked Delivery",
-    description: "Included on every order",
+    label: "Tracked delivery",
+    description: "Tracked delivery, included on every order",
     icon: (
       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 18.75a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 01-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 00-3.213-9.193 2.056 2.056 0 00-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v11.177m0-11.177L12 3.75 3 12l9 8.25" />
@@ -36,8 +36,8 @@ const trustPoints = [
     ),
   },
   {
-    label: "Gift Wrapped",
-    description: "Ready to give on arrival",
+    label: "Gift wrapped",
+    description: "Gift wrapped, ready to give on arrival",
     icon: (
       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
         <path strokeLinecap="round" strokeLinejoin="round" d="M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H4.5a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18.75c.621 0 1.125-.504 1.125-1.125v-2.25c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v2.25c0 .621.504 1.125 1.125 1.125z" />
@@ -114,11 +114,14 @@ export default function ProductDetail({
   const handleSizeSelect  = (s: string) => {
     setSelectedSize(s);
     setQuantity(1);
-    // Slide the gallery to this option's photo, if the owner linked one
-    // (admin "Photo per size"). Display only: price, stock and the bag
-    // photo don't depend on it.
+    // Slide the gallery to this option's photo: the one the owner linked
+    // (admin "Photo per size"), otherwise the photo in the same position as
+    // the size (1st size → 1st photo…) when there is one. Display only:
+    // price, stock and the bag photo don't depend on it.
     const photo = product.variantImage?.[s];
-    const index = photo ? product.images.indexOf(photo) : -1;
+    const linked = photo ? product.images.indexOf(photo) : -1;
+    const byPosition = product.sizes.indexOf(s);
+    const index = linked >= 0 ? linked : byPosition < product.images.length ? byPosition : -1;
     if (index >= 0) goToImage(index);
   };
 
@@ -260,11 +263,28 @@ export default function ProductDetail({
               </Link>
 
               {product.images.length > 1 && (
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center gap-1.5">
+                <div aria-hidden="true" className={`pointer-events-none absolute inset-x-0 flex justify-center gap-1.5 ${product.sizes.length > 0 ? "bottom-[72px]" : "bottom-4"}`}>
                   {product.images.map((_, i) => (
                     <span key={i} className={`h-2 w-2 rounded-pill ${i === activeImg ? "bg-brown" : "bg-brown/25"}`} />
                   ))}
                 </div>
+              )}
+              {/* Size choice sits on the photo (owner's request, 2026-12-25):
+                  picking one slides the gallery to that size's photo. */}
+              {product.sizes.length > 0 && (
+                <SizeSelector
+                  overlay
+                  className="absolute inset-x-3 bottom-4"
+                  legend="Size"
+                  value={selectedSize}
+                  onChange={handleSizeSelect}
+                  options={product.sizes.map((sz) => {
+                    const sStock = product.colors.length > 0
+                      ? (product.variantStock[`${selectedColor}|${sz}`] ?? 0)
+                      : (product.variantStock[sz] ?? 0);
+                    return { value: sz, disabled: sStock === 0 };
+                  })}
+                />
               )}
             </div>
 
@@ -344,28 +364,15 @@ export default function ProductDetail({
               />
             )}
 
-            {product.sizes.length > 0 && (
-              <SizeSelector
-                className="mt-5"
-                legend="Size"
-                value={selectedSize}
-                onChange={handleSizeSelect}
-                options={product.sizes.map((sz) => {
-                  const sStock = product.colors.length > 0
-                    ? (product.variantStock[`${selectedColor}|${sz}`] ?? 0)
-                    : (product.variantStock[sz] ?? 0);
-                  return { value: sz, disabled: sStock === 0 };
-                })}
-              />
-            )}
-
             {/* Trust tiles: real, site-wide claims, not per-product fabrication */}
-            <ul className="mt-6 grid grid-cols-3 gap-3">
+            {/* Slim rectangles: icon + a short label on one row; the full
+                sentence is kept for screen readers. */}
+            <ul className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
               {trustPoints.map(({ label, description, icon }) => (
-                <li key={label} className="rounded-tile bg-peach p-3 text-brown">
-                  <span className="text-burgundy" aria-hidden="true">{icon}</span>
-                  <p className="mt-1.5 type-small font-semibold leading-5">{label}</p>
-                  <p className="type-caption mt-0.5">{description}</p>
+                <li key={label} className="flex min-h-11 items-center gap-1.5 rounded-small bg-peach px-2.5 py-2 text-brown sm:gap-2 sm:px-3">
+                  <span className="shrink-0 text-burgundy [&>svg]:h-4 [&>svg]:w-4" aria-hidden="true">{icon}</span>
+                  <span aria-hidden="true" className="font-body text-xs font-semibold leading-4 sm:text-[13px]">{label}</span>
+                  <span className="sr-only">{description}</span>
                 </li>
               ))}
             </ul>
