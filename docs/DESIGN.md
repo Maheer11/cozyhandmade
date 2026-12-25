@@ -56,6 +56,8 @@ Rules:
     are set to 600 in `app/globals.css`. Only upright Poppins is loaded, so
     headings never use italic.
   - The tokens `--font-heading` and `--font-body` both point at Poppins.
+- Product and Featured Piece descriptions (the intro with "Read more" and
+  the dropdown sections) are 14px/22px (owner's request, 2026-12-25).
 - Existing pages kept their sizes when the font changed (only font and weight
   changed). The new homepage sections and the custom order screens use the
   smaller sizes from the chosen design (body 13px, section heading 16px/500).
@@ -88,6 +90,10 @@ Footer, Drawer menu.
 
 Mobile design width 390, 16px side padding. Desktop 1440, max content width
 1200, 32px gutters. Breakpoints: sm 640, md 768, lg 1024, xl 1280.
+Large screens (owner's decision, 2026-12-25, "grow in steps"): content is
+1440 wide from 1632px screens (breakpoint `3xl`) and 1760 wide from 2240px
+(`4xl`), in `page-container` and the shop/footer/featured sections. Text
+sizes don't grow. Up to 1631px nothing changes.
 
 - Header. Mobile: cream, menu left, logo centre, search + bag (count) right,
   1px bottom line, sticky. Desktop: logo left, inline nav (Shop, Collections,

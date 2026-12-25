@@ -155,7 +155,7 @@ export default function FeaturedPiecesSection({ items }: { items: FeaturedPieceC
 
   return (
     <section className="relative overflow-hidden py-14 lg:py-28 bg-white">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
         <ScrollReveal className="mb-10 lg:mb-14 flex items-end justify-between gap-4">
           <div className="text-center lg:text-left w-full lg:w-auto">
             <p className="type-eyebrow text-burgundy mb-3">

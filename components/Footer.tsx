@@ -70,7 +70,7 @@ export default function Footer() {
     <>
     <MobileFooter />
     <footer className="hidden bg-brown lg:block">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-6 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-8 mb-8">
           {/* Brand column */}
           <div className="sm:col-span-2 lg:col-span-1">

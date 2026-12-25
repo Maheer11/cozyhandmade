@@ -46,7 +46,7 @@ export default async function FeaturedPiecesGridPage({
 
   return (
     <div className="min-h-screen bg-cream">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-16 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
         <div className="text-center mb-10 lg:mb-14">
           <p className="type-eyebrow text-burgundy mb-3">
             ✦ Just Landed

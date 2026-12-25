@@ -197,7 +197,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
           CURATED CATEGORIES
       ══════════════════════════════════════════════ */}
       <section className="bg-cream border-b border-line px-4 sm:px-6 lg:px-8 py-6 lg:py-16">
-        <div className="max-w-7xl mx-auto">
+        <div className="max-w-7xl mx-auto 3xl:max-w-[90rem] 4xl:max-w-[110rem]">
           <ScrollReveal className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4 mb-5 lg:mb-12">
             <div>
               <p className="type-eyebrow text-burgundy mb-2">
@@ -242,7 +242,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
           scrolls away with it, rather than following the customer down the
           page and eating a band of the product grid on every screen. */}
       <div className="relative z-30 bg-cream/95 backdrop-blur-md border-b border-line">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
 
           <div className="flex items-center gap-3 mb-2">
             <div className="relative flex-1">
@@ -391,7 +391,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
       {/* Tight top padding: with the heading and the count gone there is nothing
           between the filter bar and the cards, so the old heading-sized gap just
           read as the grid having fallen away from its controls. */}
-      <div ref={gridRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 lg:pt-5 lg:pb-14">
+      <div ref={gridRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-6 lg:pt-5 lg:pb-14 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
         {/* Heading removed — the row now carries only the reset link, so it sits
             at the end rather than being spaced against a title. */}
         <ScrollReveal className="flex justify-end mb-2 lg:mb-3">
@@ -465,7 +465,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 lg:gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 3xl:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
                 {filtered.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
@@ -479,7 +479,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
           WHY US
       ══════════════════════════════════════════════ */}
       <section className="relative overflow-hidden py-14 lg:py-28" style={{ backgroundColor: "var(--color-cream)" }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
           <div className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-16 lg:items-center gap-10">
 
             {/* Text */}

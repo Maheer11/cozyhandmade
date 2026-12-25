@@ -243,7 +243,7 @@ export default function FeaturedPieceDetail({ item }: { item: FeaturedPieceDetai
 
             {introSection && (
               <div className="mt-4">
-                <p className={`type-body text-stone ${descExpanded ? "" : "line-clamp-4"}`}>
+                <p className={`font-body text-sm leading-[22px] text-stone ${descExpanded ? "" : "line-clamp-4"}`}>
                   {introSection.lines.join(" ")}
                 </p>
                 <button

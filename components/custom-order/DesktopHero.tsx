@@ -96,7 +96,7 @@ export default function DesktopHero({ pieces }: { pieces: CustomPiece[] }) {
         </div>
       </div>
 
-      <div className="mt-10 grid h-[clamp(560px,53vw,768px)] grid-cols-[5fr_5fr_4fr] gap-3.5">
+      <div className="mt-10 grid h-[clamp(560px,53vw,768px)] 3xl:h-[clamp(768px,47vw,1000px)] grid-cols-[5fr_5fr_4fr] gap-3.5">
         <Tile piece={large} fallback="bg-brown" big className="h-full" />
         <div className="flex min-h-0 flex-col gap-3.5">
           <ColoursCard />
