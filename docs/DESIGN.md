@@ -46,11 +46,27 @@ Rules:
 
 ## 3. Typography, spacing, shape
 
-- Headings: Fredoka (Medium/SemiBold). Body, prices, UI: DM Sans. Load with the
-  framework's font optimisation (next/font) with fallbacks.
+- **Poppins everywhere** (owner's brief, 2026-12-23; replaces Fredoka headings
+  and DM Sans body). Loaded with next/font in `app/layout.tsx`. Poppins is not a
+  variable font, so only weights 400, 500 and 600 are loaded:
+  - Body, prices, UI: 400 Regular; labels and emphasis 500 or 600.
+  - Headings: 600 SemiBold (H3 500 Medium).
+  - No 700/bold and no 300/light: use 600 instead of bold and 400 instead of
+    light, so the browser never fakes a weight. `<strong>`, `<b>` and `<th>`
+    are set to 600 in `app/globals.css`. Only upright Poppins is loaded, so
+    headings never use italic.
+  - The tokens `--font-heading` and `--font-body` both point at Poppins.
+- Existing pages kept their sizes when the font changed (only font and weight
+  changed). The new homepage sections and the custom order screens use the
+  smaller sizes from the chosen design (body 13px, section heading 16px/500).
+- Emails and the invoice PDF keep their own fonts (they can't load web fonts
+  reliably and were left alone).
+- Stripe card form: `fontFamily` Poppins in the Appearance API, with system
+  fallbacks. The card iframe can't see next/font, so it shows Poppins only
+  where the device has it installed.
 - Scale (mobile → desktop): Display 40/44 → 64/68; H1 32/38 → 44/50;
   H2 24/30 → 32/38; H3 18/24; Body 16/24; Small 14/20; Caption 12/16;
-  Eyebrow 12/16 uppercase, letter-spacing 0.3em, DM Sans SemiBold.
+  Eyebrow 12/16 uppercase, letter-spacing 0.3em, Poppins SemiBold.
 - Spacing: 4px base; steps 4 8 12 16 20 24 32 48 64 96.
 - Radius: 8 small, 16 inputs/tiles, 24 cards/images, 32 feature blocks,
   pill for buttons/chips/badges. Exception: the intro's JOIN button uses radius 8.
@@ -87,12 +103,12 @@ Mobile design width 390, 16px side padding. Desktop 1440, max content width
   sr-only for screen readers and SEO). Order: product search bar
   (components/home/MobileProductSearch) → components/home/HeroMobileCarousel,
   modelled on the owner's second reference (2026-11-15): a one-line 24px
-  Fredoka title "**Cozi Handmade** in Ireland" (SemiBold milk + Light peach;
+  Poppins title "**Cozi Handmade** in Ireland" (SemiBold milk + Regular peach;
   peach is only allowed on orange because 24px is large text, 4.47:1 ≥ 3:1)
   → sideways-scrolling category tabs
   ("All" + categories with in-stock pieces; selected = milk) → centre-focus
   carousel (one large 3:4 card centred, neighbours peeking in smaller; white
-  price pill top-left; heart + like count top-right; name in Fredoka + the
+  price pill top-left; heart + like count top-right; name in Poppins + the
   category on a dark fade at the bottom) → dots → milk buttons. The carousel
   NEVER moves on its own (swipe, tap a side card, or the dots). Price IS shown
   (owner reversed the earlier name-only rule). Desktop keeps the full copy
@@ -111,7 +127,7 @@ Mobile design width 390, 16px side padding. Desktop 1440, max content width
   Contact → Delivery → Address → Payment, guest first, sign-in optional.
   Style the Stripe Payment Element only via Stripe's Appearance API
   (colorPrimary #8B2035, colorText #4D1808, colorBackground #FFFFFF,
-  borderRadius 16px, DM Sans). Do not touch payment logic.
+  borderRadius 16px, Poppins). Do not touch payment logic.
 - Bottom nav (mobile only): Home, Shop, Bag, Chat; active = burgundy.
 - Drawer: new tokens; fix the bug where "Featured Pieces" is clipped behind
   the "Join the Cozi family" card.
@@ -174,7 +190,7 @@ Match `design/reference/intro-*.png` exactly.
 - Logo top-left ("cozi." + HANDMADE, milk).
 - Eyebrow: PRIVATE ACCESS (milk #F5F4F0; the screenshots show peach, which
   fails AA on orange, see section 2).
-- Heading: "Made by hand." / "Seen first by you." (Fredoka, milk).
+- Heading: "Made by hand." / "Seen first by you." (Poppins, milk).
 - Body: "New pieces and restocks reach our circle before anyone else."
 - Email field: underline style, milk 1.5px bottom border, placeholder
   "Your email", visually hidden label "Email address".

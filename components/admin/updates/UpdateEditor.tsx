@@ -263,7 +263,7 @@ export default function UpdateEditor({
           </svg>
         </Link>
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold text-gray-900">{id ? "Edit update" : "New update"}</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">{id ? "Edit update" : "New update"}</h1>
           <p className="text-sm text-gray-500 mt-0.5">
             {status === "sent" ? "Sent (read-only)" : status === "sending" ? "Sending…" : locked ? "Locked: a send already reached Resend" : dirty ? "Unsaved changes" : id ? "Draft saved" : "Not saved yet"}
           </p>
@@ -376,7 +376,7 @@ export default function UpdateEditor({
       {confirm && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
-            <h2 id="confirm-title" className="text-lg font-bold text-gray-900">
+            <h2 id="confirm-title" className="text-lg font-semibold text-gray-900">
               Send to {confirm.count} {confirm.count === 1 ? "subscriber" : "subscribers"}?
             </h2>
             <p className="text-sm text-gray-600 mt-2">

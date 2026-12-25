@@ -18,7 +18,7 @@ export default async function AdminReviewsPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-7">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Reviews</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Reviews</h1>
           <p className="text-sm text-gray-500 mt-0.5">{reviews?.length ?? 0} reviews shown on the site</p>
         </div>
         <Link

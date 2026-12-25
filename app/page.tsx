@@ -2,22 +2,22 @@ import Image from "next/image";
 import NewsletterForm from "@/components/NewsletterForm";
 import ScrollReveal from "@/components/ScrollReveal";
 import SocialProofSection, { type Review } from "@/components/SocialProofSection";
-import heroImage from "@/public/images/newhome1.jpg";
 import HomeFeaturedGrid from "@/components/HomeFeaturedGrid";
-import HeroProductCarousel from "@/components/HeroProductCarousel";
 import { type FeaturedPieceCardData } from "@/components/FeaturedPiecesSection";
 import { createClient } from "@/lib/supabase/server";
 import { getStockedCategories } from "@/lib/db-categories";
-import MobileProductSearch, { type SearchItem } from "@/components/home/MobileProductSearch";
-import HeroMobileCarousel, { type HeroCarouselItem } from "@/components/home/HeroMobileCarousel";
 import { getLikeCounts } from "@/lib/likes-server";
 import { pickHeroRows } from "@/lib/hero";
 import PrivateAccessIntro from "@/components/intro/PrivateAccessIntro";
 import PebbleLogo from "@/components/brand/PebbleLogo";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import InStockRail, { type RailProduct } from "@/components/home/InStockRail";
-import { MobileCustomOrderCard } from "@/components/home/MobileExtras";
-import Button from "@/components/ui/Button";
+import ShopHandmade, { type ShopHandmadeItem } from "@/components/home/ShopHandmade";
+import HomeBanner from "@/components/custom-order/HomeBanner";
+import PieceGrid from "@/components/custom-order/PieceGrid";
+import BespokeProcess from "@/components/custom-order/BespokeProcess";
+import DesktopHero from "@/components/custom-order/DesktopHero";
+import { getCustomPieces } from "@/lib/custom-pieces";
 import {
   FEATURED_PIECE_STOCK_SELECT,
   featuredPieceMaxQuantity,
@@ -111,12 +111,6 @@ function toCard(row: DbHeroFeaturedPiece): FeaturedPieceCardData {
   };
 }
 
-/** The hero photo frame: 5:4 on phones (short enough to leave the shop
- *  shortcuts above it on the first screen), 3:2 on tablets, a clamped height
- *  beside the copy from lg. */
-const HERO_FRAME =
-  "aspect-[6/5] sm:aspect-[3/2] lg:aspect-auto lg:h-[clamp(30rem,calc(100svh-14rem),40rem)]";
-
 /** The products columns a card needs, before normalisation. */
 const PRODUCT_CARD_COLUMNS =
   "id, name, image, images, price, original_price, stock_quantity, in_stock, is_handmade, created_at, colors, sizes, variant_price, shipping_weight_grams";
@@ -134,52 +128,6 @@ interface DbHeroProduct extends DbChoices {
   in_stock: boolean;
   is_handmade: boolean;
   created_at: string;
-}
-
-/**
- * A products row in the FeaturedPieceCardData shape, tagged with `source`
- * (same naming as cart items — see CartContext / lib/checkout/repriceItems.ts)
- * because product and featured-piece ids live under different detail routes.
- */
-function toProductCard(p: DbHeroProduct): FeaturedPieceCardData {
-  const soldOut = !p.in_stock || p.stock_quantity <= 0;
-  return {
-    source: "product" as const,
-    id: p.id,
-    name: p.name,
-    product_image: p.image ?? PLACEHOLDER_IMAGE,
-    // Products have no dedicated lifestyle shot; their second gallery image is
-    // the closest equivalent. Null when there is only one image.
-    lifestyle_image: p.images?.[1] ?? null,
-    // featured_pieces carries an explicit sold_out flag; products derive it
-    // from stock. in_stock is a generated column (stock_quantity > 0) — the
-    // second check is belt-and-braces for rows read before that ever existed.
-    sold_out: soldOut,
-    is_handmade: p.is_handmade,
-    // Price shapes are inverted between the two tables. featured_pieces stores
-    // `price` = list and `discount_price` = what you pay; products store
-    // `price` = what you pay and `original_price` = the struck-through was-
-    // price (see ProductCard). Mapping products into the featured_pieces shape
-    // means original_price becomes `price` and the real price becomes
-    // `discount_price`, so the grid strikes through the same number the
-    // /products listing does.
-    price: p.original_price ?? p.price,
-    discount_price: p.original_price ? p.price : null,
-    // Add to bag only when it is in stock with nothing to choose; the cap is
-    // the real stock_quantity from the admin dashboard.
-    quickAdd:
-      !soldOut && !hasChoices(p)
-        ? {
-            id: p.id,
-            name: p.name,
-            price: p.price,
-            image: p.image ?? "/images/placeholder.jpg",
-            source: "product",
-            maxQuantity: p.stock_quantity,
-            shippingWeightGrams: p.shipping_weight_grams ?? null,
-          }
-        : null,
-  };
 }
 
 /** The products columns the phone "In stock now" row needs. */
@@ -209,18 +157,6 @@ function toRailProduct(p: DbRailProduct): RailProduct {
     shippingWeightGrams: p.shipping_weight_grams,
     quickAdd: !hasOptions,
   };
-}
-
-/** The products columns the phone search needs. */
-interface DbSearchProduct {
-  id: string;
-  name: string;
-  image: string | null;
-  price: number;
-  original_price: number | null;
-  category: string;
-  tags: string[] | null;
-  stock_quantity: number;
 }
 
 interface DbReview {
@@ -287,6 +223,10 @@ export default async function HomePage() {
     .eq("show_on_homepage", true)
     .order("display_order", { ascending: true });
 
+  // Custom pieces (/admin/custom-pieces): the phone grid and the desktop tiles.
+  // Started now, awaited where they render, so the read overlaps the others.
+  const customPiecesPromise = getCustomPieces(db);
+
   // Reviews are admin-managed (/admin/reviews) — no more hardcoded array.
   const { data: dbReviews } = await db
     .from("reviews")
@@ -339,10 +279,17 @@ export default async function HomePage() {
     ((dbShowcase ?? []) as (DbHeroProduct & { category: string; hero_position?: number | null })[])
       .filter((p) => !pulledProductIds.has(p.id)),
   );
-  const showcaseProducts = showcaseRows.map(toProductCard);
-  // Like totals for the phone carousel: started now, awaited later, so this
-  // extra round trip overlaps the queries below instead of adding to them.
-  const heroLikesPromise = getLikeCounts(showcaseRows.map((p) => ({ source: "product" as const, id: p.id })));
+  // "Shop handmade" (phones and tablets): the first two of those, with their
+  // like totals. Started now, awaited later, so the round trip overlaps the
+  // queries below.
+  const shopHandmadeRows = showcaseRows.filter((p) => p.price > 0).slice(0, 2);
+  const shopHandmadeItems: ShopHandmadeItem[] = shopHandmadeRows.map((p) => ({
+    id: p.id,
+    name: p.name,
+    image: p.image ?? PLACEHOLDER_IMAGE,
+    price: p.price,
+  }));
+  const heroLikesPromise = getLikeCounts(shopHandmadeRows.map((p) => ({ source: "product" as const, id: p.id })));
 
   // Featured Pieces only, by display_order.
   const heroItems = heroPieces;
@@ -359,36 +306,8 @@ export default async function HomePage() {
     .filter((p) => !pulledProductIds.has(p.id))
     .map(toRailProduct);
 
-  // Phone search: the whole products catalogue (everything with a product
-  // page), in stock first. Small enough to send with the page and filter on
-  // the phone as the customer types.
-  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
-  const { data: dbSearch } = await db
-    .from("products")
-    .select("id, name, image, price, original_price, category, tags, stock_quantity")
-    .order("name", { ascending: true });
-  const searchItems: SearchItem[] = ((dbSearch ?? []) as DbSearchProduct[])
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      image: p.image ?? "/images/placeholder.jpg",
-      price: p.price,
-      wasPrice: p.original_price,
-      category: p.category,
-      categoryName: categoryNameById.get(p.category) ?? p.category,
-      tags: p.tags ?? [],
-      soldOut: p.stock_quantity <= 0,
-    }))
-    .sort((a, b) => Number(a.soldOut) - Number(b.soldOut));
-
-  // Phone hero carousel: the in-stock showcase plus each piece's category (for
-  // the tabs) and its like total (empty until migration 017 is applied).
-  const heroCarouselItems: HeroCarouselItem[] = showcaseRows.map((p, i) => ({
-    card: showcaseProducts[i],
-    categoryId: p.category,
-    categoryName: categoryNameById.get(p.category) ?? p.category,
-  }));
   const heroLikes = await heroLikesPromise;
+  const customPieces = await customPiecesPromise;
 
   // Only what the owner picked ("Show on homepage") AND that has a real photo.
   // Owner's decision (2026-12-04): no automatic fill-in and no placeholder
@@ -410,93 +329,22 @@ export default async function HomePage() {
       <PrivateAccessIntro />
 
       {/* ══════════════════════════════════════════════
-          HERO — orange brand block with rounded bottom corners (the dark
-          trust strip sits above the header, see components/home/TrustBar).
-
-          Phones/tablets (owner's decision, docs/DESIGN.md §5): NO written
-          copy. The product search comes first, then the swipeable photo
-          carousel, then the buttons. The h1 stays for screen readers and
-          search engines (sr-only below lg). From lg it is two columns (eyebrow,
-          heading, intro and buttons left, photo right). The copy sits on flat orange,
-          never on the photo, so contrast is one measurable number (milk on
-          orange 5.5:1). Buttons on orange are milk, never burgundy.
-          The photo is the in-stock showcase carousel (products with stock > 0
-          in the admin dashboard), with its name-and-price pill over the photo.
+          HERO — custom orders first (chosen design, 2026-12-24).
+          Phones and tablets (F1): brown banner, "What shall we make for
+          you?" with tabs and the piece grid, "Something else in mind?", "The
+          bespoke process", "Shop handmade". Desktop (E): heading, buttons
+          and the mosaic of pieces with the "Your colours" card. Only one of
+          the two is displayed at a time, so there is one h1 on screen.
       ══════════════════════════════════════════════ */}
-      <section className="rounded-b-block bg-orange text-milk">
-        <div className="page-container grid grid-cols-1 gap-x-16 gap-y-8 pb-8 pt-8 sm:py-12 lg:grid-cols-2 lg:items-center lg:py-14">
-          <div className="min-w-0 lg:max-w-xl lg:col-start-1 lg:row-start-1 lg:self-end">
-            {/* Phones/tablets: the product search, no written copy (owner). */}
-            <div className="lg:hidden">
-              <MobileProductSearch items={searchItems} />
-            </div>
-            <p className="hidden type-eyebrow text-milk lg:block">Handcrafted in Ireland</p>
-            {/* sr-only below lg: still there for screen readers and search engines. */}
-            <h1 className="sr-only type-display text-balance text-milk lg:not-sr-only lg:mt-4 lg:block">
-              Handmade blankets, bags &amp; baby keepsakes
-            </h1>
-            <p className="hidden type-body max-w-md text-milk lg:mt-5 lg:block lg:text-lg lg:leading-8">
-              Helping people create, connect and find comfort, every piece
-              handcrafted in Ireland from premium materials.
-            </p>
-          </div>
-
-          {/* The frame's size comes from CSS alone (aspect ratio, or a clamped
-              height from lg), so nothing shifts when the photo or its name pill
-              arrives. The photo cycles through the collections, always linking
-              to the product on screen; if nothing is in stock, the original
-              basket photo stands in, unlinked, rather than a link to nowhere. */}
-          <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            {showcaseProducts.length > 0 ? (
-              <>
-                {/* Phones/tablets: big swipeable photos that never move on
-                    their own. Desktop keeps the one-big-photo carousel. */}
-                <div className="lg:hidden">
-                  {/* "N pieces ready to ship" + category tabs + cards with
-                      price and likes (owner's reference). */}
-                  <HeroMobileCarousel
-                    items={heroCarouselItems}
-                    categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-                    initialLikes={heroLikes}
-                  />
-                </div>
-                <div className="hidden lg:block">
-                  <HeroProductCarousel items={showcaseProducts} frameClassName={HERO_FRAME} />
-                </div>
-              </>
-            ) : (
-              <div className={`relative overflow-hidden rounded-block bg-brown/30 ${HERO_FRAME}`}>
-                <Image
-                  src={heroImage}
-                  alt="Three handmade crochet baskets stacked on a table, each with a leather Handmade tag"
-                  fill
-                  loading="eager"
-                  fetchPriority="high"
-                  placeholder="blur"
-                  sizes="(min-width: 1280px) 560px, (min-width: 1024px) 44vw, 100vw"
-                  className="object-cover"
-                  style={{ objectPosition: "58% 65%" }}
-                />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row lg:col-start-1 lg:row-start-2 lg:self-start">
-            <Button href="/products" variant="onDark" className="sm:min-w-52">
-              Shop the Collection
-            </Button>
-            {/* Jumps to the grid below; when it's hidden (nothing picked),
-                goes to the Featured Pieces page instead. */}
-            <Button
-              href={homepageItems.length > 0 ? "#featured-pieces" : "/featured-pieces"}
-              variant="onDarkOutline"
-              className="sm:min-w-52"
-            >
-              See featured pieces
-            </Button>
-          </div>
-        </div>
-      </section>
+      <div className="page-container pt-1.5 lg:hidden">
+        <HomeBanner />
+        <PieceGrid pieces={customPieces} className="pt-5" />
+        <BespokeProcess className="mt-7" />
+        <ShopHandmade items={shopHandmadeItems} initialLikes={heroLikes} />
+      </div>
+      <div className="hidden pb-12 lg:block">
+        <DesktopHero pieces={customPieces} />
+      </div>
 
       {/* ══════════════════════════════════════════════
           TRUST STRIP — four statements from lg; phones and tablets get the
@@ -578,8 +426,6 @@ export default async function HomePage() {
           REVIEWS — real customer screenshots
       ══════════════════════════════════════════════ */}
       <SocialProofSection reviews={reviews} />
-
-      <MobileCustomOrderCard />
 
       {/* ══════════════════════════════════════════════
           NEWSLETTER — "Join the Circle"

@@ -293,7 +293,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
               </svg>
               Filters
               {activeFilterCount > 0 && (
-                <span className="w-4 h-4 bg-cream text-burgundy text-xs font-bold
+                <span className="w-4 h-4 bg-cream text-burgundy text-xs font-semibold
                                  rounded-full flex items-center justify-center">
                   {activeFilterCount}
                 </span>
@@ -505,7 +505,7 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
                       {icon}
                     </span>
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-wide text-brown mb-1">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brown mb-1">
                         {label}
                       </p>
                       <p className="text-sm text-stone leading-relaxed max-w-sm">

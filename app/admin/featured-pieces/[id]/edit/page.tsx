@@ -35,7 +35,7 @@ export default async function EditFeaturedPieceItemPage({
           </svg>
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Edit Featured Piece</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Edit Featured Piece</h1>
           <p className="text-sm text-gray-500 mt-0.5 truncate max-w-xs">{item.name}</p>
         </div>
         <div className="ml-auto flex flex-wrap justify-end gap-2">

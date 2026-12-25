@@ -22,7 +22,7 @@ export default async function AdminOrdersPage() {
   return (
     <div className="p-8">
       <div className="mb-7">
-        <h1 className="text-2xl font-bold text-gray-900">Orders</h1>
+        <h1 className="text-2xl font-semibold text-gray-900">Orders</h1>
         <p className="text-sm text-gray-500 mt-0.5">{orders?.length ?? 0} total orders</p>
       </div>
 
