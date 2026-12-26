@@ -103,7 +103,8 @@ sizes don't grow. Up to 1631px nothing changes.
   for phones and desktop, photos edge to edge, flat square-cornered tiles,
   caps headings. Order: header (unchanged) → SHOP | MADE FOR YOU links →
   campaign hero (photo + orange block, h1 "Your piece, your colours", desktop
-  3/5 + 2/5) → shop by category (Admin → Categories) → in stock now (sideways
+  3/5 + 2/5) → shop by category (Admin → Categories; phones: plain boxes that
+  are the links, plus "Shop all", no photos or heading) → in stock now (sideways
   row on phones, five across from lg, like hearts) → the bespoke process →
   made for you (first four custom pieces + "Something else in mind?") →
   featured pieces → real reviews (flat look) → join the circle (brown band,
