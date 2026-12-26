@@ -5,11 +5,14 @@
 
 import type { ShipInfo } from "@/lib/checkout/address";
 import type { WhenOption } from "@/config/custom-pieces";
+import type { ForWhoChoice } from "@/config/custom-order";
 
 export interface CustomOrderDraft {
   size: string;
   colours: string;
   when: WhenOption;
+  /** Pieces only: who it's for (optional), from the homepage tag or the page. */
+  forWhom: ForWhoChoice | "";
   /** "Anything we should know?" for a piece; "Your idea" for Something else. */
   note: string;
   /** Something else only. */
@@ -27,7 +30,7 @@ export const EMPTY_SHIP: ShipInfo = {
 
 export function emptyDraft(): CustomOrderDraft {
   return {
-    size: "", colours: "", when: "No rush", note: "", name: "", email: "",
+    size: "", colours: "", when: "No rush", forWhom: "", note: "", name: "", email: "",
     ship: { ...EMPTY_SHIP }, deliveryMethod: "courier",
   };
 }
@@ -67,6 +70,29 @@ export function clearDraft(slug: string): void {
   } catch {
     // Nothing to clear.
   }
+}
+
+/**
+ * The homepage tag's choices, written into that piece's draft just before
+ * its page opens, so the customer carries on where they left off. The tag's
+ * colour and timing replace what was there. Who it's for: a piece has its own
+ * choice; "Something else" has no such field, so a line is added to "Your
+ * idea" (once), which is what gets sent.
+ */
+export function prefillDraft(
+  slug: string,
+  choices: { colours: string; when: WhenOption; forWhom: ForWhoChoice | "" },
+  somethingElse: boolean,
+): void {
+  const draft = loadDraft(slug);
+  let { note, forWhom } = draft;
+  if (somethingElse) {
+    const forLine = choices.forWhom ? `It's for ${choices.forWhom.toLowerCase()}.` : "";
+    if (forLine && !note.includes(forLine)) note = [forLine, note].filter(Boolean).join(" ").slice(0, 2000);
+  } else {
+    forWhom = choices.forWhom;
+  }
+  saveDraft(slug, { ...draft, colours: choices.colours.slice(0, 200), when: choices.when, forWhom, note });
 }
 
 export function savePreferredColours(colours: string): void {

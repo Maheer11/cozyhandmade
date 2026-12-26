@@ -1,5 +1,6 @@
 import NewsletterForm from "@/components/NewsletterForm";
-import SocialProofSection, { type Review } from "@/components/SocialProofSection";
+import { type Review } from "@/components/SocialProofSection";
+import HomeReviews from "@/components/home/HomeReviews";
 import HomeFeaturedGrid from "@/components/HomeFeaturedGrid";
 import { type FeaturedPieceCardData } from "@/components/FeaturedPiecesSection";
 import { createClient } from "@/lib/supabase/server";
@@ -10,6 +11,7 @@ import PrivateAccessIntro from "@/components/intro/PrivateAccessIntro";
 import PebbleLogo from "@/components/brand/PebbleLogo";
 import StoreTabs from "@/components/home/StoreTabs";
 import CampaignHero from "@/components/home/CampaignHero";
+import CustomOrderTag from "@/components/home/CustomOrderTag";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import InStockRail, { type RailProduct } from "@/components/home/InStockRail";
 import HomeBespoke from "@/components/home/HomeBespoke";
@@ -227,6 +229,9 @@ export default async function HomePage() {
       ══════════════════════════════════════════════ */}
       <div className="mx-auto w-full 3xl:max-w-[96rem] 4xl:max-w-[118rem]">
         <StoreTabs />
+        {/* Phones and tablets: the "Have it made for you" tag. Desktop: the
+            photo + orange hero. Only one shows, so one h1 on screen. */}
+        <CustomOrderTag pieces={customPieces} />
         <CampaignHero />
 
         {/* Her categories (Admin → Categories), photo tiles */}
@@ -244,7 +249,7 @@ export default async function HomePage() {
         <HomeFeaturedGrid items={homepageItems} />
 
         {/* Real customer screenshots (/admin/reviews) */}
-        <SocialProofSection reviews={reviews} look="flat" />
+        <HomeReviews reviews={reviews} />
 
         {/* ══════════════════════════════════════════════
             JOIN THE CIRCLE — newsletter on a brown band. Milk text and a

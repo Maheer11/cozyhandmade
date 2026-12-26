@@ -52,37 +52,7 @@ function PlatformStamp({ platform }: { platform: Review["platform"] }) {
    a photo with a washi-tape corner, not a fabricated mockup.
    Click to view it larger.
 ───────────────────────────────────────────────────────── */
-function ScreenshotCard({ review, tilt, onOpen, flat = false }: { review: Review; tilt: number; onOpen: () => void; flat?: boolean }) {
-  // `flat` (homepage, option D 2026-12-26): square corners, no tilt, tape or
-  // shadow, so it sits with the flat product cards.
-  if (flat) {
-    return (
-      <button
-        type="button"
-        onClick={onOpen}
-        className="group flex h-full w-full flex-col overflow-hidden border border-line bg-white text-left
-                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-burgundy"
-      >
-        <div className="relative w-full flex-1 overflow-hidden" style={{ minHeight: "260px" }}>
-          <div className="absolute top-0 left-0 right-0 h-9 z-10 backdrop-blur-[7px] bg-white/15" />
-          <Image
-            src={review.screenshot}
-            alt={review.customerLabel ? `Review from ${review.customerLabel} via ${review.platform}` : `Customer review via ${review.platform}`}
-            fill
-            sizes="(max-width: 768px) 78vw, (max-width: 1200px) 33vw, 480px"
-            loading="lazy"
-            className="object-cover object-top"
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2 px-3 py-3">
-          <p className="type-caption min-w-0 truncate text-stone">
-            {[review.customerLabel, review.location, review.date].filter(Boolean).join(" · ")}
-          </p>
-          <PlatformStamp platform={review.platform} />
-        </div>
-      </button>
-    );
-  }
+function ScreenshotCard({ review, tilt, onOpen }: { review: Review; tilt: number; onOpen: () => void }) {
   return (
     <button
       onClick={onOpen}
@@ -176,15 +146,7 @@ function Lightbox({ review, onClose }: { review: Review; onClose: () => void }) 
 /* ─────────────────────────────────────────────────────────
    MAIN SECTION
 ───────────────────────────────────────────────────────── */
-export default function SocialProofSection({
-  reviews,
-  look = "classic",
-}: {
-  reviews: Review[];
-  /** "flat": the homepage's option D look (caps heading on the left, square cards). */
-  look?: "classic" | "flat";
-}) {
-  const flat = look === "flat";
+export default function SocialProofSection({ reviews }: { reviews: Review[] }) {
   const [visibleRows, setVisibleRows] = useState(1);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -205,23 +167,12 @@ export default function SocialProofSection({
 
   return (
     <section
-      aria-labelledby={flat ? "reviews-heading" : undefined}
-      className={flat ? "relative overflow-hidden pt-10 lg:pt-20" : "relative overflow-hidden py-14 lg:py-28"}
+      className="relative overflow-hidden py-14 lg:py-28"
       style={{ backgroundColor: "var(--color-cream)" }}
     >
-      <div className={flat ? "relative px-4 lg:px-8" : "relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16"}>
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 3xl:max-w-[96rem] 3xl:px-12 4xl:max-w-[118rem] 4xl:px-16">
 
         {/* ── Section header ── */}
-        {flat ? (
-          <div className="mb-3.5 lg:mb-5">
-            <h2 id="reviews-heading" className="font-heading text-lg font-semibold uppercase tracking-[0.02em] text-brown lg:text-2xl">
-              Real reviews
-            </h2>
-            <p className="mt-1 font-body text-[13px] leading-5 text-stone lg:text-sm">
-              Screenshots from customers, shared via WhatsApp and Instagram DMs
-            </p>
-          </div>
-        ) : (
         <div className="text-center mb-12 lg:mb-16">
           <p className="type-eyebrow text-burgundy mb-3">
             ✦ Real Reviews
@@ -233,18 +184,15 @@ export default function SocialProofSection({
             Real screenshots from real customers, shared via WhatsApp &amp; Instagram DMs
           </p>
         </div>
-        )}
 
         {/* ── Review rows ── */}
-        <div className={flat ? "space-y-4 lg:space-y-6" : "space-y-8 lg:space-y-10"}>
+        <div className="space-y-8 lg:space-y-10">
           {batches.map((batch, batchIdx) => (
             <div
               key={batchIdx}
-              className={flat
-                ? "flex gap-2 overflow-x-auto -mx-4 px-4 snap-x snap-mandatory lg:grid lg:grid-cols-3 lg:gap-4 lg:overflow-visible lg:mx-0 lg:px-0"
-                : `animate-fade-up
+              className="animate-fade-up
                          flex gap-5 overflow-x-auto pb-4 -mx-4 px-4 snap-x snap-mandatory
-                         lg:grid lg:grid-cols-3 lg:gap-8 lg:overflow-visible lg:pb-0 lg:mx-0 lg:px-0`}
+                         lg:grid lg:grid-cols-3 lg:gap-8 lg:overflow-visible lg:pb-0 lg:mx-0 lg:px-0"
               style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             >
               {batch.map((review, cardIdx) => {
@@ -252,17 +200,14 @@ export default function SocialProofSection({
                 return (
                   <div
                     key={globalIdx}
-                    className={flat
-                      ? "shrink-0 w-[72vw] max-w-[300px] snap-start lg:w-auto lg:max-w-none"
-                      : `shrink-0 w-[78vw] max-w-[320px] snap-center lg:w-auto lg:max-w-none
-                               animate-fade-up`}
-                    style={flat ? undefined : { animationDelay: `${cardIdx * 90}ms` }}
+                    className="shrink-0 w-[78vw] max-w-[320px] snap-center lg:w-auto lg:max-w-none
+                               animate-fade-up"
+                    style={{ animationDelay: `${cardIdx * 90}ms` }}
                   >
                     <ScreenshotCard
                       review={review}
                       tilt={tiltFor(globalIdx)}
                       onOpen={() => setLightboxIndex(globalIdx)}
-                      flat={flat}
                     />
                   </div>
                 );
@@ -272,28 +217,22 @@ export default function SocialProofSection({
         </div>
 
         {/* Mobile scroll hint */}
-        {!flat && (
-          <p className="lg:hidden text-center type-caption mt-3 mb-1 text-stone">
-            ← swipe to see more →
-          </p>
-        )}
+        <p className="lg:hidden text-center type-caption mt-3 mb-1 text-stone">
+          ← swipe to see more →
+        </p>
 
         {/* ── Pagination controls ── */}
-        <div className={flat ? "flex flex-col items-center gap-3 mt-6" : "flex flex-col items-center gap-3 mt-10"}>
+        <div className="flex flex-col items-center gap-3 mt-10">
 
           {hasMore && (
             <button
               onClick={() => setVisibleRows(v => v + 1)}
-              className={flat
-                ? "focus-ring flex min-h-12 items-center gap-3 rounded-[4px] border border-brown px-8 py-3 text-brown transition-colors duration-150 hover:bg-brown hover:text-milk"
-                : `focus-ring group flex min-h-12 items-center gap-3 rounded-button bg-burgundy px-8 py-3
-                         text-white transition-colors duration-150 hover:bg-burgundy-dark`}
+              className="focus-ring group flex min-h-12 items-center gap-3 rounded-button bg-burgundy px-8 py-3
+                         text-white transition-colors duration-150 hover:bg-burgundy-dark"
             >
-              {!flat && (
-                <span className="text-xl tracking-[0.4em] leading-none group-hover:tracking-[0.5em] transition-all duration-300">
-                  ···
-                </span>
-              )}
+              <span className="text-xl tracking-[0.4em] leading-none group-hover:tracking-[0.5em] transition-all duration-300">
+                ···
+              </span>
               <span className="type-small font-semibold">
                 {remaining} more {remaining === 1 ? "review" : "reviews"}
               </span>
@@ -316,8 +255,8 @@ export default function SocialProofSection({
         </div>
 
         {/* ── Trust note ── */}
-        <p className={flat ? "text-center type-caption text-stone mt-4" : "text-center type-caption text-stone mt-6"}>
-          {flat ? "" : "✦ "}All reviews are real screenshots shared with customer permission &nbsp;·&nbsp; Usernames blurred for privacy
+        <p className="text-center type-caption text-stone mt-6">
+          ✦ All reviews are real screenshots shared with customer permission &nbsp;·&nbsp; Usernames blurred for privacy
         </p>
 
       </div>

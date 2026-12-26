@@ -19,25 +19,44 @@ test.beforeEach(async ({ page }) => {
   await skipIntro(page);
 });
 
-test("phone homepage: fashion shop layout (option D) leads with custom orders", async ({ page }) => {
+test("phone homepage: the 'Have it made for you' tag fills in the piece's custom order", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: /Your piece,\s*your colours/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Have it made for you" })).toBeVisible();
+  await expect(page.locator("#home-hero-heading")).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Shop or made for you" }).getByRole("link", { name: "Made for you" })).toHaveAttribute("href", "/custom-order");
 
-  // Both "Make custom order" buttons go to the custom order page.
-  const buttons = page.getByRole("link", { name: "Make custom order", exact: true });
-  await expect(buttons).toHaveCount(2);
-  for (const b of await buttons.all()) await expect(b).toHaveAttribute("href", "/custom-order");
+  // Owner (2026-12-26): "Made for you" and "The bespoke process" are desktop only.
+  await expect(page.locator("#made-for-you")).toBeHidden();
+  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeHidden();
 
-  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeVisible();
-  await expect(page.getByText("Choose your piece, preferred colours and desired date.")).toBeVisible();
-  await expect(page.getByText("Your piece is thoughtfully handcrafted in Ireland.")).toBeVisible();
+  // The sentence: piece, colour, who, when. One list open at a time.
+  await expect(page.getByRole("combobox", { name: "I'd like a" })).toContainText("Chunky throw");
+  await page.getByRole("combobox", { name: "in" }).click();
+  await page.getByRole("option", { name: "navy" }).click();
+  await page.getByRole("combobox", { name: "for" }).click();
+  await page.getByRole("option", { name: "a gift" }).click();
+  await page.getByRole("combobox", { name: "and I need it" }).click();
+  await page.getByRole("option", { name: "sooner" }).click();
 
-  const madeForYou = page.locator("#made-for-you");
-  await expect(madeForYou.getByRole("link", { name: "Chunky throw" })).toHaveAttribute("href", "/custom-order/chunky-throw");
-  await expect(madeForYou.getByRole("link", { name: /Something else in mind/ })).toHaveAttribute("href", "/custom-order/something-else");
-  await expect(page.locator("#newsletter")).toBeAttached();
+  await page.getByRole("link", { name: "Ask for this piece" }).click();
+  await page.waitForURL(/\/custom-order\/chunky-throw$/);
+  await expect(page.getByLabel("Your colours")).toHaveValue("navy");
+  await expect(page.getByRole("button", { name: "Sooner" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "A gift" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("phone homepage tag: 'Something else' carries who it's for into 'Your idea'", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "I'd like a" }).click();
+  await page.getByRole("option", { name: "Something else" }).click();
+  await page.getByRole("combobox", { name: "for" }).click();
+  await page.getByRole("option", { name: "a new baby" }).click();
+  await page.getByRole("link", { name: "Ask for this piece" }).click();
+  await page.waitForURL(/\/custom-order\/something-else$/);
+  await expect(page.getByLabel("Your idea")).toHaveValue("It's for a new baby.");
+  await expect(page.getByLabel("Your colours")).toHaveValue("wine red");
 });
 
 test("custom order page: the tabs filter the pieces", async ({ page }) => {
@@ -52,12 +71,21 @@ test("custom order page: the tabs filter the pieces", async ({ page }) => {
   await expect(grid.getByRole("link", { name: "Moses basket" })).toBeVisible();
 });
 
-test("desktop homepage: same sections side by side, no sideways scroll", async ({ page }) => {
+test("desktop homepage: same sections side by side, plus the custom order sections", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: /Your piece,\s*your colours/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Make custom order", exact: true }).first()).toHaveAttribute("href", "/custom-order");
-  await expect(page.getByRole("heading", { name: "Made for you", exact: true })).toBeVisible();
+  await expect(page.locator("#custom-tag-heading")).toBeHidden();
+  const buttons = page.getByRole("link", { name: "Make custom order", exact: true });
+  await expect(buttons).toHaveCount(2);
+  for (const b of await buttons.all()) await expect(b).toHaveAttribute("href", "/custom-order");
+
+  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeVisible();
+  await expect(page.getByText("Choose your piece, preferred colours and desired date.")).toBeVisible();
+  await expect(page.getByText("Your piece is thoughtfully handcrafted in Ireland.")).toBeVisible();
+  const madeForYou = page.locator("#made-for-you");
+  await expect(madeForYou.getByRole("link", { name: "Chunky throw" })).toHaveAttribute("href", "/custom-order/chunky-throw");
+  await expect(madeForYou.getByRole("link", { name: /Something else in mind/ })).toHaveAttribute("href", "/custom-order/something-else");
   await expect(page.locator("#newsletter")).toBeAttached();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBe(0);
