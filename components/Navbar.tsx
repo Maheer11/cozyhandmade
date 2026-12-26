@@ -135,7 +135,9 @@ export default function Navbar({ categories }: { categories: { id: string; name:
 
   // Checkout has its own slim header (back, logo, Secure): the site navbar and
   // its drawer step aside there. Every hook above has already run.
-  if (pathname.startsWith("/checkout")) return null;
+  if (pathname.startsWith("/checkout") || pathname.startsWith("/pay/")) return null;
+  // On phones the admin has its own top bar.
+  const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
 
   return (
     <>
@@ -144,7 +146,7 @@ export default function Navbar({ categories }: { categories: { id: string; name:
           page has scrolled). Sticky; on phones it slides away on scroll-down
           and returns on scroll-up (see the scroll handler above). */}
       <header
-        className={`sticky top-0 z-40 border-b border-line transition-[background-color,box-shadow,transform,opacity] duration-300
+        className={`${isAdmin ? "hidden lg:block" : ""} sticky top-0 z-40 border-b border-line transition-[background-color,box-shadow,transform,opacity] duration-300
           ${scrolled ? "bg-cream/95 backdrop-blur-md shadow-soft" : "bg-cream"}
           ${hidden ? "opacity-0 -translate-y-full pointer-events-none" : "opacity-100 translate-y-0"}
           lg:opacity-100 lg:translate-y-0 lg:pointer-events-auto`}

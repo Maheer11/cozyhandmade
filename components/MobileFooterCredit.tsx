@@ -9,12 +9,12 @@ import { usePathname } from "next/navigation";
  *
  * - Most pages: the height of the bottom nav (pb-nav).
  * - Product detail: the sticky buy bar (the bottom nav steps aside there).
- * - Checkout: nothing; it has no footer on phones either.
+ * - Checkout, payment links, admin: nothing; they have no footer on phones either.
  */
 export default function MobileFooterCredit() {
   const pathname = usePathname();
 
-  if (pathname.startsWith("/checkout")) return null;
+  if (/^\/(checkout|pay|admin)(\/|$)/.test(pathname)) return null;
   if (/^\/products\/[^/]+$/.test(pathname)) {
     return <div className="h-24 bg-brown lg:hidden" aria-hidden="true" />;
   }

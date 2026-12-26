@@ -689,6 +689,98 @@ html[data-intro="show"] body { overflow: hidden; }
   html[data-intro="show"] .cozi-intro__inner { animation: cozi-intro-rise 360ms ease-out both; }
 }
 
+/* ─── "Have it made for you" tag (components/home/CustomOrderTag) ────────
+   data-open on the section switches everything. The two folds are grids whose
+   one row goes 0fr <-> 1fr, so the tag always fits its content (error
+   messages too) without a fixed height. visibility: hidden waits until a fold
+   has closed, but showing is immediate, so focus can move straight in. */
+.cozi-tag {
+  --tag-time: 0.4s;
+  --tag-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tag-open-width: min(100cqw - 32px, 480px);
+  container-type: inline-size;
+}
+.cozi-tag__hang { transform-origin: 50% 0; }
+.cozi-tag__card {
+  width: 262px;
+  transition: width var(--tag-time) var(--tag-ease);
+}
+.cozi-tag[data-open="true"] .cozi-tag__card { width: var(--tag-open-width); }
+.cozi-tag__paper {
+  --cut: 30px;
+  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%, 0 var(--cut));
+}
+
+.cozi-tag__fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--tag-time) var(--tag-ease),
+    opacity 0.2s ease-out,
+    visibility 0s var(--tag-time);
+}
+.cozi-tag__fold > * { min-height: 0; overflow: hidden; }
+.cozi-tag[data-open="false"] .cozi-tag__fold--intro,
+.cozi-tag[data-open="true"] .cozi-tag__fold--form {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+/* The form is laid out at its final width from the start, so its lines don't
+   re-wrap while the tag widens. */
+.cozi-tag__form {
+  position: relative;
+  left: 50%;
+  width: var(--tag-open-width);
+  transform: translateX(-50%);
+}
+
+.cozi-tag__close {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease-out, visibility 0s 0.2s;
+}
+.cozi-tag[data-open="true"] .cozi-tag__close {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0.15s, 0s;
+}
+
+/* The lines drop in one after another; closing, they just fade with the fold. */
+.cozi-tag__line {
+  opacity: 0;
+  transform: translateY(-14px);
+  transition: opacity 0s var(--tag-time), transform 0s var(--tag-time);
+}
+.cozi-tag[data-open="true"] .cozi-tag__line {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.3s ease-out, transform 0.3s var(--tag-ease);
+  transition-delay: calc(var(--line) * 55ms);
+}
+
+/* Opened by a saved request rather than a tap: simply there. */
+.cozi-tag[data-untouched] :is(.cozi-tag__card, .cozi-tag__fold, .cozi-tag__close, .cozi-tag__line) { transition: none; }
+
+/* One sway on load, from the top of the string, once the intro has gone. */
+@keyframes cozi-tag-sway {
+  0%, 100% { transform: rotate(0deg); }
+  22% { transform: rotate(2.4deg); }
+  50% { transform: rotate(-1.5deg); }
+  76% { transform: rotate(0.7deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-intro="show"]) .cozi-tag[data-untouched][data-open="false"] .cozi-tag__hang {
+    animation: cozi-tag-sway 1.1s ease-in-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cozi-tag :is(.cozi-tag__card, .cozi-tag__fold, .cozi-tag__close, .cozi-tag__line) { transition: none !important; }
+}
+
 /* ─── Respect reduced-motion preference ──────────────── */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

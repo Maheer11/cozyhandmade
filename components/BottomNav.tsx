@@ -15,7 +15,9 @@ export function isBottomNavHidden(pathname: string): boolean {
   return (
     /^\/products\/[^/]+$/.test(pathname) ||
     /^\/custom-order\/[^/]+$/.test(pathname) ||
-    pathname.startsWith("/checkout")
+    pathname.startsWith("/checkout") ||
+    pathname.startsWith("/pay/") ||
+    /^\/admin(\/|$)/.test(pathname)
   );
 }
 

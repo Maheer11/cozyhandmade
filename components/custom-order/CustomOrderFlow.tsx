@@ -2,8 +2,10 @@
 
 // The custom order steps (chosen design, 2026-12-24):
 //
-//   a piece          F2 details (size, colours, when) → F3 delivery → F4 payment
-//   Something else   F2b your idea → F3b your details → request sent (no payment)
+//   a piece          F2 details (size, colours, when) → your details → request sent
+//   Something else   F2b your idea → your details → request sent
+//
+// The owner answers a request with a payment link (Admin → Custom orders).
 //
 // The step is in the URL (?step=…) through history.pushState, so the
 // browser's Back button steps back too. What the customer types is kept in
@@ -13,28 +15,33 @@
 // lib/checkout/address) and its Dublin pickup rule (isDublinPickupEligible):
 // pickup is only offered for a Dublin address, and the address stays.
 //
-// Payment (F4) needs the custom-piece backend (Phase 2). Until
-// CUSTOM_ORDER_PAYMENTS_OPEN is true, F4 says card payment isn't open and the
-// Pay button stays disabled. No price is ever shown as €0.00.
+// Delivery (F3) and payment (F4) are for paying for a piece straight away, once
+// pieces have fixed prices: they only appear when CUSTOM_ORDER_PAYMENTS_OPEN is
+// true. No price is ever shown as €0.00.
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   CUSTOM_ORDER_PAYMENTS_OPEN,
-  CUSTOM_ORDER_TERMS_HREF,
   WHEN_OPTIONS,
   lowestPriceEUR,
   sizePriceEUR,
   type CustomPiece,
 } from "@/config/custom-pieces";
-import { FOR_WHO_CHOICES } from "@/config/custom-order";
 import { Field, SelectField } from "@/components/checkout/fields";
 import { COUNTRY_OPTIONS, validateShip, type ShipErrors, type ShipInfo } from "@/lib/checkout/address";
 import { calculateShipping, isDublinPickupEligible } from "@/lib/checkout/shipping";
 import { clearDraft, loadDraft, saveDraft, type CustomOrderDraft } from "@/lib/custom-order/draft";
+import {
+  REQUEST_LIMITS,
+  deliveryCountry,
+  sendRequest,
+  validateContact,
+  type ContactErrors,
+  type CustomRequestPayload,
+} from "@/lib/custom-order/contact";
 import { useCurrency } from "@/lib/currency/CurrencyContext";
-import Button from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import {
   ActionLabel,
@@ -45,17 +52,18 @@ import {
   borderFor,
   choiceClass,
   fieldLabelClass,
-  textInputClass,
   textareaClass,
 } from "./ui";
+import ContactFields, { focusFirstContactError } from "./ContactFields";
+import RequestSent from "./RequestSent";
+import TermsAgreement from "./TermsAgreement";
 
-const PIECE_STEPS = ["details", "delivery", "payment"] as const;
-const OTHER_STEPS = ["details", "send"] as const;
-type Step = (typeof PIECE_STEPS)[number] | (typeof OTHER_STEPS)[number] | "sent";
+const PAY_STEPS = ["details", "delivery", "payment"] as const;
+const REQUEST_STEPS = ["details", "send"] as const;
+type Step = (typeof PAY_STEPS)[number] | (typeof REQUEST_STEPS)[number];
 
 const COLOURS_MAX = 200;
 const IDEA_MAX = 2000;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Photo for "Something else": yarn beside a chunky throw (site photo). */
 const OTHER_IMAGE = "/images/our-story.jpg";
@@ -96,18 +104,18 @@ export function FlowPlaceholder() {
 }
 
 function Flow({ slug, piece, sameTab }: { slug: string; piece: CustomPiece | null; sameTab: CustomPiece[] }) {
-  const steps: readonly Step[] = piece ? PIECE_STEPS : OTHER_STEPS;
+  const steps: readonly Step[] = piece && CUSTOM_ORDER_PAYMENTS_OPEN ? PAY_STEPS : REQUEST_STEPS;
 
   const router = useRouter();
   const searchParams = useSearchParams();
   const [draft, setDraft] = useState<CustomOrderDraft>(() => loadDraft(slug));
-  const [sentTo, setSentTo] = useState<{ name: string; email: string } | null>(null);
+  const [sent, setSent] = useState<{ payload: CustomRequestPayload; reference: string } | null>(null);
   // How many steps this page pushed onto the history, so Back can pop them.
   const pushed = useRef(0);
 
   useEffect(() => {
-    if (!sentTo) saveDraft(slug, draft);
-  }, [slug, draft, sentTo]);
+    if (!sent) saveDraft(slug, draft);
+  }, [slug, draft, sent]);
 
   const update = (patch: Partial<CustomOrderDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
@@ -116,8 +124,8 @@ function Flow({ slug, piece, sameTab }: { slug: string; piece: CustomPiece | nul
   const detailsOk = piece ? !!draft.size && !!draft.colours.trim() : !!draft.note.trim();
   const deliveryOk = Object.keys(validateShip(draft.ship)).length === 0;
   const requested = searchParams.get("step") as Step | null;
-  let step: Step = sentTo ? "sent" : "details";
-  if (!sentTo && requested && (steps as readonly string[]).includes(requested)) {
+  let step: Step = "details";
+  if (requested && (steps as readonly string[]).includes(requested)) {
     if (requested === "delivery" || requested === "send") step = detailsOk ? requested : "details";
     else if (requested === "payment") step = detailsOk && deliveryOk ? "payment" : detailsOk ? "delivery" : "details";
   }
@@ -147,39 +155,35 @@ function Flow({ slug, piece, sameTab }: { slug: string; piece: CustomPiece | nul
   };
 
   const stepNumber = steps.indexOf(step) + 1;
-  const stepLabel = step === "sent" ? "" : `${stepNumber} of ${steps.length}`;
+  const stepLabel = `${stepNumber} of ${steps.length}`;
 
-  if (step === "sent" && sentTo) {
-    return <Sent name={sentTo.name} email={sentTo.email} />;
-  }
+  if (sent) return <RequestSent payload={sent.payload} reference={sent.reference} />;
 
-  const title = piece
-    ? step === "details" ? piece.name : step === "delivery" ? "Delivery" : "Payment"
-    : step === "details" ? "Something else" : "Your details";
+  const title =
+    step === "details" ? piece?.name ?? "Something else"
+      : step === "send" ? "Your details" : step === "delivery" ? "Delivery" : "Payment";
 
   return (
     <div className="page-container max-w-xl pb-32 pt-2 lg:max-w-5xl lg:pb-16">
       <StepHeader title={title} stepLabel={stepLabel} onBack={back} />
-      {piece ? (
-        step === "details" ? (
-          <PieceDetails piece={piece} sameTab={sameTab} draft={draft} update={update} onNext={() => goTo("delivery")} />
-        ) : step === "delivery" ? (
-          <PieceDelivery piece={piece} draft={draft} update={update} onNext={() => goTo("payment")} />
-        ) : (
-          <PiecePayment piece={piece} draft={draft} />
-        )
-      ) : step === "details" ? (
-        <OtherIdea draft={draft} update={update} onNext={() => goTo("send")} />
-      ) : (
-        <OtherDetails
+      {step === "send" ? (
+        <YourDetails
+          piece={piece}
           draft={draft}
           update={update}
-          onSent={(name, email) => {
+          onSent={(payload, reference) => {
             clearDraft(slug);
-            setSentTo({ name, email });
-            window.scrollTo({ top: 0 });
+            setSent({ payload, reference });
           }}
         />
+      ) : !piece ? (
+        <OtherIdea draft={draft} update={update} onNext={() => goTo("send")} />
+      ) : step === "details" ? (
+        <PieceDetails piece={piece} sameTab={sameTab} draft={draft} update={update} onNext={() => goTo(steps[1])} />
+      ) : step === "delivery" ? (
+        <PieceDelivery piece={piece} draft={draft} update={update} onNext={() => goTo("payment")} />
+      ) : (
+        <PiecePayment piece={piece} draft={draft} />
       )}
     </div>
   );
@@ -367,19 +371,6 @@ function PieceDetails({ piece, sameTab, draft, update, onNext }: {
         onChange={(when) => update({ when })}
       />
 
-      {/* Optional; filled in when the customer came from the homepage tag. */}
-      <h2 id={`${ids}-for`} className={fieldLabelClass}>Who&apos;s it for?</h2>
-      <div className="[&>div]:flex-wrap">
-        <ChoiceGroup
-          label="Who's it for"
-          labelId={`${ids}-for`}
-          options={FOR_WHO_CHOICES}
-          value={draft.forWhom}
-          fill={false}
-          onChange={(forWhom) => update({ forWhom })}
-        />
-      </div>
-
       <ActionBar label={priceLabel} value={price != null ? formatAmount(price) : TBC}>
         <button type="button" onClick={next} className={actionButtonClass}>
           <ActionLabel>Next</ActionLabel>
@@ -536,7 +527,7 @@ function PiecePayment({ piece, draft }: { piece: CustomPiece; draft: CustomOrder
       document.getElementById(`${ids}-terms`)?.focus();
       return;
     }
-    // Card payment for custom pieces is wired up with the backend (Phase 2).
+    // Paying straight away is wired up once pieces have fixed prices.
   };
 
   return (
@@ -567,7 +558,7 @@ function PiecePayment({ piece, draft }: { piece: CustomPiece; draft: CustomOrder
 
       <h2 className={fieldLabelClass}>Card</h2>
       {CUSTOM_ORDER_PAYMENTS_OPEN ? (
-        // Phase 2: Stripe's Payment Element goes here, as in the checkout.
+        // Stripe's card form goes here (components/checkout/StripeCardForm).
         <div className="rounded-xl border border-[#7A6A62] bg-white p-4 font-body text-[13px] text-stone">
           Stripe card form
         </div>
@@ -577,31 +568,15 @@ function PiecePayment({ piece, draft }: { piece: CustomPiece; draft: CustomOrder
         </p>
       )}
 
-      <div className="mt-4 flex min-h-12 items-center gap-3">
-        <input
-          id={`${ids}-terms`}
-          type="checkbox"
-          checked={agreed}
-          onChange={(e) => {
-            setAgreed(e.target.checked);
-            setTermsError("");
-          }}
-          aria-invalid={!!termsError}
-          aria-describedby={termsError ? `${ids}-terms-error` : undefined}
-          className="h-6 w-6 shrink-0 accent-burgundy"
-        />
-        <label htmlFor={`${ids}-terms`} className="font-body text-[13px] leading-[19px] text-brown">
-          I agree to the{" "}
-          {CUSTOM_ORDER_TERMS_HREF ? (
-            <Link href={CUSTOM_ORDER_TERMS_HREF} target="_blank" className="font-medium text-burgundy underline hover:text-burgundy-dark">
-              terms and conditions
-            </Link>
-          ) : (
-            "terms and conditions"
-          )}
-        </label>
-      </div>
-      <FieldMessage id={`${ids}-terms-error`}>{termsError}</FieldMessage>
+      <TermsAgreement
+        id={`${ids}-terms`}
+        checked={agreed}
+        error={termsError}
+        onChange={(on) => {
+          setAgreed(on);
+          setTermsError("");
+        }}
+      />
 
       <ActionBar label="Total" value={total != null ? formatAmount(total) : TBC}>
         <button
@@ -677,7 +652,7 @@ function OtherIdea({ draft, update, onNext }: {
       <h2 id={`${ids}-when`} className={fieldLabelClass}>When?</h2>
       <ChoiceGroup label="When" labelId={`${ids}-when`} options={WHEN_OPTIONS} value={draft.when} onChange={(when) => update({ when })} />
 
-      <ActionBar label="Price" value="Sent by email">
+      <ActionBar label="Price" value="Sent to you">
         <button type="button" onClick={next} className={actionButtonClass}>
           <ActionLabel>Next</ActionLabel>
         </button>
@@ -686,152 +661,93 @@ function OtherIdea({ draft, update, onNext }: {
   );
 }
 
-/* ── F3b: Something else, your details ───────────────────────────────────── */
+/* ── Your details, then send ─────────────────────────────────────────────── */
 
-function OtherDetails({ draft, update, onSent }: {
+function YourDetails({ piece, draft, update, onSent }: {
+  piece: CustomPiece | null;
   draft: CustomOrderDraft;
   update: (p: Partial<CustomOrderDraft>) => void;
-  onSent: (name: string, email: string) => void;
+  onSent: (payload: CustomRequestPayload, reference: string) => void;
 }) {
   const ids = useId();
-  const [errors, setErrors] = useState<{ name?: string; email?: string; note?: string; send?: string }>({});
+  const [errors, setErrors] = useState<ContactErrors>({});
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const contact = draft.contact;
 
   const send = async () => {
     if (sending) return;
-    const e: typeof errors = {};
-    if (!draft.name.trim()) e.name = "Tell us your name.";
-    if (!draft.email.trim()) e.email = "Enter your email, so we can send your price.";
-    else if (!EMAIL_PATTERN.test(draft.email.trim())) e.email = "Enter a valid email address.";
-    if (!draft.note.trim()) e.note = "Tell us what you have in mind so we can help.";
-    setErrors(e);
-    const first = e.name ? "name" : e.email ? "email" : e.note ? "note" : null;
-    if (first) {
-      document.getElementById(`${ids}-${first}`)?.focus();
+    const problems = validateContact(contact);
+    setErrors(problems);
+    if (Object.keys(problems).length > 0) {
+      focusFirstContactError(problems);
       return;
     }
-
-    const description = [
-      draft.note.trim(),
-      "",
-      `Colours: ${draft.colours.trim() || "Not given"}`,
-      `When: ${draft.when}`,
-    ].join("\n");
-
+    const payload: CustomRequestPayload = {
+      name: contact.name.trim(),
+      email: contact.email.trim(),
+      whatsapp: contact.whatsapp.trim(),
+      country: deliveryCountry(contact),
+      pieceSlug: piece?.slug ?? "",
+      pieceName: piece?.name ?? "Something else",
+      size: piece ? draft.size : "",
+      colours: draft.colours.trim(),
+      neededBy: draft.when,
+      forWhom: "",
+      notes: draft.note.trim().slice(0, REQUEST_LIMITS.notes),
+    };
     setSending(true);
-    try {
-      const res = await fetch("/api/custom-order-request", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: draft.name.trim(),
-          contact: draft.email.trim(),
-          category: "Something else",
-          description,
-        }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      onSent(draft.name.trim(), draft.email.trim());
-    } catch {
-      setErrors({ send: "We couldn't send your request. Please try again." });
-      setSending(false);
-    }
+    setSendError("");
+    const result = await sendRequest(payload);
+    setSending(false);
+    if (result.ok) onSent(payload, result.reference);
+    else setSendError(result.error);
   };
 
   return (
     <StepLayout
       media={
         <SummaryCard
-          image={OTHER_IMAGE}
-          alt={OTHER_IMAGE_ALT}
-          eyebrow={`Handmade for ${draft.name.trim() || "you"}`}
-          name="Something else"
-          lines={[colourLine(draft.colours), whenLine(draft.when)]}
+          image={piece ? piece.image : OTHER_IMAGE}
+          alt={piece ? piece.imageAlt : OTHER_IMAGE_ALT}
+          eyebrow={`Handmade for ${contact.name.trim() || "you"}`}
+          name={piece?.name ?? "Something else"}
+          lines={[...(piece ? [`Size: ${draft.size}`] : []), colourLine(draft.colours), whenLine(draft.when)]}
         />
       }
     >
-      <label htmlFor={`${ids}-name`} className={fieldLabelClass}>Your name</label>
-      <input
-        id={`${ids}-name`}
-        type="text"
-        autoComplete="name"
-        maxLength={100}
-        value={draft.name}
-        placeholder="e.g. Sarah"
-        aria-invalid={!!errors.name}
-        aria-describedby={errors.name ? `${ids}-name-error` : undefined}
-        onChange={(e) => {
-          update({ name: e.target.value });
-          setErrors((er) => ({ ...er, name: undefined }));
+      <ContactFields
+        value={contact}
+        errors={errors}
+        onChange={(patch) => {
+          update({ contact: { ...contact, ...patch } });
+          setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(patch).map((k) => [k, undefined])) }));
         }}
-        className={cn(textInputClass, borderFor(!!errors.name))}
       />
-      <FieldMessage id={`${ids}-name-error`}>{errors.name}</FieldMessage>
 
-      <label htmlFor={`${ids}-email`} className={fieldLabelClass}>Email</label>
-      <input
-        id={`${ids}-email`}
-        type="email"
-        inputMode="email"
-        autoComplete="email"
-        required
-        maxLength={200}
-        value={draft.email}
-        placeholder="We'll send your price here"
-        aria-invalid={!!errors.email}
-        aria-describedby={errors.email ? `${ids}-email-error` : undefined}
-        onChange={(e) => {
-          update({ email: e.target.value });
-          setErrors((er) => ({ ...er, email: undefined }));
-        }}
-        className={cn(textInputClass, borderFor(!!errors.email))}
-      />
-      <FieldMessage id={`${ids}-email-error`}>{errors.email}</FieldMessage>
+      {piece && (
+        <>
+          <label htmlFor={`${ids}-note`} className={fieldLabelClass}>
+            Anything we should know? <span className="font-normal text-stone">(optional)</span>
+          </label>
+          <textarea
+            id={`${ids}-note`}
+            value={draft.note}
+            maxLength={IDEA_MAX}
+            placeholder="A name to add, who it's for"
+            onChange={(e) => update({ note: e.target.value })}
+            className={cn(textareaClass, borderFor(false))}
+          />
+        </>
+      )}
 
-      <label htmlFor={`${ids}-note`} className={fieldLabelClass}>Your idea</label>
-      <textarea
-        id={`${ids}-note`}
-        value={draft.note}
-        maxLength={IDEA_MAX}
-        placeholder="Size, who it's for, a name to add"
-        aria-invalid={!!errors.note}
-        aria-describedby={errors.note ? `${ids}-note-error` : undefined}
-        onChange={(e) => {
-          update({ note: e.target.value });
-          setErrors((er) => ({ ...er, note: undefined }));
-        }}
-        className={cn(textareaClass, borderFor(!!errors.note))}
-      />
-      <FieldMessage id={`${ids}-note-error`}>{errors.note}</FieldMessage>
+      <p role="alert" className="mt-3 font-body text-[13px] text-error empty:hidden">{sendError}</p>
 
-      <p role="alert" className="mt-3 font-body text-[13px] text-error empty:hidden">{errors.send}</p>
-
-      <ActionBar value="We'll email your price">
+      <ActionBar value="Nothing to pay now">
         <button type="button" onClick={send} disabled={sending} aria-busy={sending} className={actionButtonClass}>
           <ActionLabel>{sending ? "Sending…" : "Send request"}</ActionLabel>
         </button>
       </ActionBar>
     </StepLayout>
-  );
-}
-
-/* ── Request sent ────────────────────────────────────────────────────────── */
-
-function Sent({ name, email }: { name: string; email: string }) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => headingRef.current?.focus(), []);
-  return (
-    <div className="page-container max-w-xl py-12 text-center">
-      <h1 ref={headingRef} tabIndex={-1} className="font-heading text-2xl font-semibold text-brown focus:outline-none">
-        Thank you, {name}.
-      </h1>
-      <p className="mt-3 font-body text-base text-brown">
-        We have your idea. We&apos;ll email your price to <strong className="break-all">{email}</strong>.
-      </p>
-      <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-        <Button href="/products">Shop handmade</Button>
-        <Button href="/custom-order" variant="secondary">See custom pieces</Button>
-      </div>
-    </div>
   );
 }

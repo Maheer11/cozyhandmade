@@ -15,15 +15,11 @@ import { sendEmail } from "@/lib/email";
 import { normaliseEmail, emailProblem } from "@/lib/intro";
 import { createResendContactsClient, type ResendContactsClient } from "./resend-contacts";
 import { confirmationEmail, welcomeEmail, type EmailParts } from "./emails";
+import { CONSENT_TEXT, type SignupSource } from "./consent";
+import { NO_DETAILS, type SignupDetails } from "./details";
 import { CONFIRM_TTL_MS, RESEND_THROTTLE_MS, createToken, hashToken, isExpired, looksLikeToken } from "./tokens";
 
-export type SignupSource = "intro" | "newsletter";
-
-/** What each form shows next to its button; stored with the consent. */
-export const CONSENT_TEXT: Record<SignupSource, string> = {
-  intro: "Get new collections and restock news from Cozi. Unsubscribe anytime.",
-  newsletter: "By subscribing you agree to receive emails from Cozi Handmade.",
-};
+export { CONSENT_TEXT, type SignupSource };
 
 export interface SubscriberRow {
   id: string;
@@ -32,6 +28,10 @@ export interface SubscriberRow {
   source: string;
   confirm_expires_at: string | null;
   confirm_sent_at: string | null;
+  /** Migration 025; only read when someone signs up. */
+  country?: string | null;
+  region?: string | null;
+  device?: string | null;
 }
 
 /** The few queries this module needs, so tests can fake them. */
@@ -57,6 +57,17 @@ export class SubscribeUnavailable extends Error {}
 
 export type SignupResult = { ok: true } | { ok: false; reason: "invalid_email" | "unavailable" };
 
+/** The details a pending row doesn't have yet. Country and region go together. */
+function missingDetails(row: SubscriberRow, details: SignupDetails): Partial<SignupDetails> {
+  const patch: Partial<SignupDetails> = {};
+  if (!row.country && !row.region && details.country) {
+    patch.country = details.country;
+    patch.region = details.region;
+  }
+  if (!row.device && details.device) patch.device = details.device;
+  return patch;
+}
+
 /**
  * Always { ok: true } for a valid address, whatever its state, so the forms
  * never reveal whether someone is already on the list.
@@ -65,6 +76,7 @@ export async function requestSignup(
   rawEmail: string,
   source: SignupSource,
   deps: SubscribeDeps,
+  details: SignupDetails = NO_DETAILS,
 ): Promise<SignupResult> {
   if (emailProblem(rawEmail)) return { ok: false, reason: "invalid_email" };
   const email = normaliseEmail(rawEmail);
@@ -83,7 +95,17 @@ export async function requestSignup(
   // Pending and emailed in the last 10 minutes: don't send again yet.
   if (row?.status === "pending" && row.confirm_sent_at) {
     const since = now.getTime() - new Date(row.confirm_sent_at).getTime();
-    if (since < RESEND_THROTTLE_MS) return { ok: true };
+    if (since < RESEND_THROTTLE_MS) {
+      const patch = missingDetails(row, details);
+      if (Object.keys(patch).length > 0) {
+        try {
+          await deps.store.update(row.id, patch);
+        } catch {
+          /* nice to have: never a reason to fail a signup */
+        }
+      }
+      return { ok: true };
+    }
   }
 
   const token = createToken();
@@ -101,11 +123,12 @@ export async function requestSignup(
         source,
         consent_text: CONSENT_TEXT[source],
         consent_at: now.toISOString(),
+        ...details,
         ...fields,
       });
     } else if (row.status === "pending") {
       // New link; the previous one stops working.
-      await deps.store.update(row.id, fields);
+      await deps.store.update(row.id, { ...missingDetails(row, details), ...fields });
     } else {
       // Previously unsubscribed and signing up again: fresh consent. Whether
       // Resend still has them unsubscribed is checked at confirm time.
@@ -115,6 +138,7 @@ export async function requestSignup(
         consent_text: CONSENT_TEXT[source],
         consent_at: now.toISOString(),
         unsubscribe_token_hash: null,
+        ...details,
         ...fields,
       });
     }
@@ -246,6 +270,18 @@ function listUnsubscribeHeaders(siteUrl: string, token: string): Record<string, 
 
 const COLUMNS = "id, email, status, source, confirm_expires_at, confirm_sent_at";
 
+const DETAIL_COLUMNS = ["country", "region", "device"] as const;
+
+/** The database says a detail column doesn't exist (migration 025 not applied). */
+function detailsMissing(error: { code?: string; message: string }): boolean {
+  // 42703: Postgres, unknown column. PGRST204: the API doesn't know it.
+  return (error.code === "42703" || error.code === "PGRST204") && DETAIL_COLUMNS.some((c) => error.message.includes(c));
+}
+
+function withoutDetails(row: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row).filter(([key]) => !(DETAIL_COLUMNS as readonly string[]).includes(key)));
+}
+
 export function createSupabaseStore(): SubscriberStore {
   // subscribers is newer than lib/supabase/types.ts (migration 018).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -256,15 +292,30 @@ export function createSupabaseStore(): SubscriberStore {
     return (data as SubscriberRow | null) ?? null;
   };
   return {
-    findByEmail: (email) => one("email", email),
+    async findByEmail(email) {
+      const { data, error } = await db
+        .from("subscribers")
+        .select(`${COLUMNS}, ${DETAIL_COLUMNS.join(", ")}`)
+        .eq("email", email)
+        .maybeSingle();
+      if (error && detailsMissing(error)) return one("email", email);
+      if (error) throw new SubscribeUnavailable(error.message);
+      return (data as SubscriberRow | null) ?? null;
+    },
     findByConfirmHash: (hash) => one("confirm_token_hash", hash),
     findByUnsubscribeHash: (hash) => one("unsubscribe_token_hash", hash),
     async insert(row) {
-      const { error } = await db.from("subscribers").insert(row);
+      let { error } = await db.from("subscribers").insert(row);
+      if (error && detailsMissing(error)) ({ error } = await db.from("subscribers").insert(withoutDetails(row)));
       if (error) throw new SubscribeUnavailable(error.message);
     },
     async update(id, patch) {
-      const { error } = await db.from("subscribers").update(patch).eq("id", id);
+      let { error } = await db.from("subscribers").update(patch).eq("id", id);
+      if (error && detailsMissing(error)) {
+        const rest = withoutDetails(patch);
+        if (Object.keys(rest).length === 0) return;
+        ({ error } = await db.from("subscribers").update(rest).eq("id", id));
+      }
       if (error) throw new SubscribeUnavailable(error.message);
     },
   };

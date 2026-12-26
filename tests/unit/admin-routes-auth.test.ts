@@ -26,6 +26,9 @@ type Handler = (request: Request, ctx: { params: Promise<Record<string, string>>
 const ROUTES: Array<{ path: string; load: () => Promise<Record<string, unknown>>; params?: Record<string, string> }> = [
   { path: "categories", load: () => import("@/app/api/admin/categories/route") },
   { path: "categories/[id]", load: () => import("@/app/api/admin/categories/[id]/route"), params: { id: "throws" } },
+  { path: "custom-orders", load: () => import("@/app/api/admin/custom-orders/route") },
+  { path: "custom-orders/[id]", load: () => import("@/app/api/admin/custom-orders/[id]/route"), params: { id: "x" } },
+  { path: "custom-orders/[id]/email", load: () => import("@/app/api/admin/custom-orders/[id]/email/route"), params: { id: "x" } },
   { path: "custom-pieces", load: () => import("@/app/api/admin/custom-pieces/route") },
   { path: "custom-pieces/[slug]", load: () => import("@/app/api/admin/custom-pieces/[slug]/route"), params: { slug: "chunky-throw" } },
   { path: "featured-pieces", load: () => import("@/app/api/admin/featured-pieces/route") },
@@ -36,6 +39,7 @@ const ROUTES: Array<{ path: string; load: () => Promise<Record<string, unknown>>
   { path: "products/[id]", load: () => import("@/app/api/admin/products/[id]/route"), params: { id: "x" } },
   { path: "reviews", load: () => import("@/app/api/admin/reviews/route") },
   { path: "reviews/[id]", load: () => import("@/app/api/admin/reviews/[id]/route"), params: { id: "x" } },
+  { path: "subscribers/new", load: () => import("@/app/api/admin/subscribers/new/route") },
   { path: "updates", load: () => import("@/app/api/admin/updates/route") },
   { path: "updates/[id]", load: () => import("@/app/api/admin/updates/[id]/route"), params: { id: "x" } },
   { path: "updates/[id]/send", load: () => import("@/app/api/admin/updates/[id]/send/route"), params: { id: "x" } },

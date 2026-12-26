@@ -5,6 +5,7 @@ import CoziLogo from "@/components/CoziLogo";
 import PebbleLogo from "@/components/brand/PebbleLogo";
 import { introMedia } from "@/config/intro";
 import { cloudinaryAuto, emailProblem, joinPrivateAccess, markIntroSeen, normaliseEmail } from "@/lib/intro";
+import { CONSENT_TEXT } from "@/lib/subscribe/consent";
 
 /**
  * "Private access" intro — docs/DESIGN.md §7.
@@ -211,7 +212,7 @@ export default function PrivateAccessIntro() {
                   </button>
                   {/* Privacy policy link to be added when the page exists. */}
                   <p className="type-small mt-4 text-milk">
-                    Get new collections and restock news from Cozi. Unsubscribe anytime.
+                    {CONSENT_TEXT.intro}
                   </p>
                 </form>
               </>

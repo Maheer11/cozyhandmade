@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { whatsappLink } from "@/lib/social-links";
+import { REQUEST_SLUG } from "@/lib/custom-pieces";
 import { isBottomNavHidden } from "@/components/BottomNav";
 
 /**
@@ -22,6 +23,10 @@ import { isBottomNavHidden } from "@/components/BottomNav";
 export default function FloatingWhatsApp() {
   const pathname = usePathname();
   const inBottomNav = !isBottomNavHidden(pathname);
+  // The request and payment pages offer WhatsApp themselves, with the customer's
+  // request or reference in the message; the bubble covered their fields.
+  if (pathname === `/custom-order/${REQUEST_SLUG}` || pathname.startsWith("/pay/")) return null;
+  const isAdmin = /^\/admin(\/|$)/.test(pathname);
 
   return (
     <a
@@ -33,7 +38,7 @@ export default function FloatingWhatsApp() {
                  bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px)+0.5rem)]
                  lg:right-1 lg:bottom-4 wide:right-6 wide:bottom-6
                  w-12 h-12 lg:w-10 lg:h-10 wide:w-14 wide:h-14 rounded-full bg-[#25D366] text-white
-                 ${inBottomNav ? "hidden lg:flex" : "flex"} items-center justify-center shadow-xl shadow-black/20
+                 ${inBottomNav || isAdmin ? "hidden lg:flex" : "flex"} items-center justify-center shadow-xl shadow-black/20
                  ring-2 ring-cream/70 lg:ring-0
                  hover:scale-110 active:scale-95 transition-transform duration-200`}
     >

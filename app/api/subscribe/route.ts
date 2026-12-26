@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { createRateLimiter } from "@/lib/rate-limit";
 import { normaliseEmail } from "@/lib/intro";
+import { detailsFromHeaders } from "@/lib/subscribe/details";
 import { realDeps, requestSignup, siteUrlFrom, SubscribeUnavailable, type SignupSource } from "@/lib/subscribe/service";
 
 // Signup for the "Private access" intro and "Letters from our Studio"
 // (docs/DESIGN.md §8). Body: { email, source: "intro" | "newsletter", website }.
 // `website` is a honeypot: people never fill it in.
+// The country, region and device type are read from the request's own headers.
 // Always answers { ok: true } for a valid address, so it never reveals who is
 // already on the list.
 
@@ -36,7 +38,7 @@ export async function POST(request: Request) {
 
   let result;
   try {
-    result = await requestSignup(email, source, realDeps(siteUrlFrom(request)));
+    result = await requestSignup(email, source, realDeps(siteUrlFrom(request)), detailsFromHeaders(request.headers));
   } catch (err) {
     if (!(err instanceof SubscribeUnavailable)) console.error("Subscribe: signup threw:", err);
     result = { ok: false as const, reason: "unavailable" as const };

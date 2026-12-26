@@ -1,68 +1,62 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { requestLines } from "@/lib/custom-order/messages";
+import { customOrderRef, parseRequestPayload, requestToRow } from "@/lib/custom-order/orders";
 import { parseRecipients, sendCustomOrderRequestEmail } from "@/lib/email";
 import { createRateLimiter } from "@/lib/rate-limit";
+import { siteUrlFrom } from "@/lib/subscribe/service";
+import { createAdminClient } from "@/lib/supabase/admin";
 
-// Called by the /custom-order form as it opens WhatsApp, so the shop gets an
-// email copy of every request, including ones the customer never actually
-// sends from WhatsApp. Public and unauthenticated (guests can ask for custom
-// pieces), so it only ever emails the shop's own configured address, caps
-// every field, and limits how often one visitor can send.
-
-const LIMITS = { name: 100, contact: 200, category: 100, description: 3000, budget: 100 } as const;
+// Custom order requests, from every request form. Public: guests can ask for a
+// custom piece. The request is saved first (Admin → Custom orders), then the
+// shop is emailed. If saving fails the email still goes, so nothing is lost;
+// the customer only sees an error when neither worked.
 
 // Filling the owner's inbox is the realistic abuse here, so one visitor can
 // send at most 5 requests per 10 minutes (best-effort; see lib/rate-limit).
 const customOrderRateLimit = createRateLimiter(5, 10 * 60 * 1000);
 
-function field(body: Record<string, unknown>, key: keyof typeof LIMITS): string | null {
-  const value = body[key];
-  if (value === undefined || value === null) return "";
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed.length > LIMITS[key] ? null : trimmed;
+async function save(row: Record<string, unknown>): Promise<boolean> {
+  try {
+    const db = createAdminClient() as unknown as SupabaseClient;
+    const { error } = await db.from("custom_orders").insert(row);
+    if (!error) return true;
+    console.error("Custom order request not saved:", error.message);
+  } catch (err) {
+    console.error("Custom order request not saved:", err);
+  }
+  return false;
 }
 
 export async function POST(request: Request) {
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  }
-  const body = raw as Record<string, unknown>;
-
-  const name = field(body, "name");
-  const contact = field(body, "contact");
-  const category = field(body, "category");
-  const description = field(body, "description");
-  const budget = field(body, "budget");
-  if (name === null || contact === null || category === null || description === null || budget === null) {
-    return NextResponse.json({ error: "One of the fields is too long" }, { status: 400 });
-  }
-  if (!name || !contact || !description) {
-    return NextResponse.json({ error: "Name, contact and description are required" }, { status: 400 });
-  }
+  const parsed = parseRequestPayload(await request.json().catch(() => null));
+  if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+  const payload = parsed.value;
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   if (customOrderRateLimit.isLimited(ip)) {
     return NextResponse.json({ error: "Too many requests, please try again later" }, { status: 429 });
   }
 
+  const id = randomUUID();
+  const reference = customOrderRef(id);
+  const saved = await save({ id, ...requestToRow(payload) });
+
   // Same recipients as the new-order alert (see the Stripe webhook).
-  const result = await sendCustomOrderRequestEmail({
+  const email = await sendCustomOrderRequestEmail({
     to: parseRecipients(process.env.ORDER_NOTIFICATION_EMAILS ?? process.env.ADMIN_EMAIL),
-    name,
-    contact,
-    category: category || "Not specified",
-    description,
-    budget: budget || undefined,
+    name: payload.name,
+    email: payload.email,
+    whatsapp: payload.whatsapp,
+    reference,
+    lines: requestLines(payload),
+    adminUrl: saved ? `${siteUrlFrom(request)}/admin/custom-orders/${id}` : null,
     receivedAt: new Date(),
   });
 
-  // The customer is already on their way to WhatsApp; a failed email is
-  // logged (inside sendEmail) rather than shown to them.
-  return NextResponse.json({ ok: true, emailed: result.sent });
+  if (!saved && !email.sent) {
+    return NextResponse.json({ error: "We couldn't send your request. Please try again." }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true, reference });
 }

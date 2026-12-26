@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import { CONSENT_TEXT } from "@/lib/subscribe/consent";
 
 type Status = "idle" | "sending" | "done" | "error";
 
@@ -80,7 +81,7 @@ export default function NewsletterForm({ tone = "light" }: { tone?: "light" | "d
         </Button>
       </form>
       <p className={dark ? "type-caption mt-3 text-milk" : "type-caption mt-3 text-stone"}>
-        By subscribing you agree to receive emails from Cozi Handmade.
+        {CONSENT_TEXT.newsletter}
       </p>
     </div>
   );

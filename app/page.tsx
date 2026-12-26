@@ -231,7 +231,7 @@ export default async function HomePage() {
         <StoreTabs />
         {/* Phones and tablets: the "Have it made for you" tag. Desktop: the
             photo + orange hero. Only one shows, so one h1 on screen. */}
-        <CustomOrderTag pieces={customPieces} />
+        <CustomOrderTag />
         <CampaignHero />
 
         {/* Her categories (Admin → Categories), photo tiles */}
