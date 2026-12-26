@@ -115,9 +115,15 @@ sizes don't grow. Up to 1631px nothing changes.
   Changes the same day (owner): phones and tablets (below lg) open with the
   "Have it made for you" tag instead of the orange hero
   (`components/home/CustomOrderTag`; words, examples and limits in
-  `config/custom-order.ts`). The customer TYPES every line (piece, colours,
-  size, needed by); only "Is it a gift?" is a Yes / No choice. The Cozi
-  artwork above it is small and still on a short peach band. "Ask for this
+  `config/custom-order.ts`). It loads CLOSED: a small white tag (262px wide,
+  30px cut corners) on a brown string, over the Moses basket photo
+  (`public/images/custom-order-hero.jpg`, 480px tall, 640px from md). "Make
+  custom order" unfolds the tag into the form in about 0.4s (CSS only,
+  `.cozi-tag` in `app/globals.css`); the X folds it back and keeps what was
+  typed. Coming back from the request page shows it open. It sways once on
+  load, after the intro; no movement with reduced motion. The customer TYPES
+  every line (piece, colours, size, needed by); only "Is it a gift?" is a
+  Yes / No choice. "Ask for this
   piece" opens `/custom-order/request`: a Cozi receipt of what they typed
   (logo, torn-paper edge, no product photo, no sizes or other choices),
   editable in place, then "Your details" and "Send request". Nothing is paid

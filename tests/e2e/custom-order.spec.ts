@@ -19,7 +19,13 @@ test.beforeEach(async ({ page }) => {
   await skipIntro(page);
 });
 
-/** Fills the homepage tag and opens the request page. */
+/** The homepage tag loads closed: a tap unfolds the form. */
+async function openTag(page: Page) {
+  await page.getByRole("button", { name: "Make custom order" }).click();
+  await expect(page.getByLabel(/I'd like a/)).toBeVisible();
+}
+
+/** Fills the (open) homepage tag and opens the request page. */
 async function askForThrow(page: Page) {
   await page.getByLabel(/I'd like a/).fill("Chunky throw");
   await page.getByLabel(/Colours/).fill("wine red & ivory");
@@ -42,6 +48,7 @@ test("phone homepage: the 'Have it made for you' tag is typed, and says what's m
   // Nothing to pick from: every line is typed.
   await expect(page.getByRole("combobox")).toHaveCount(0);
 
+  await openTag(page);
   await page.getByRole("link", { name: "Ask for this piece" }).click();
   await expect(page.getByText("Tell us what you'd like us to make.")).toBeVisible();
   await expect(page.getByText("Tell us your colours.")).toBeVisible();
@@ -57,8 +64,118 @@ test("phone homepage: the 'Have it made for you' tag is typed, and says what's m
 
   // Going back keeps what was typed.
   await page.goBack();
+  // ...and shows the tag already open.
+  await expect(page.getByLabel(/I'd like a/)).toBeVisible();
   await expect(page.getByLabel(/I'd like a/)).toHaveValue("Chunky throw");
   await expect(page.getByRole("button", { name: "Yes", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("homepage tag: loads closed, opens on a tap, and closing keeps what was typed", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  // Closed in the server's HTML too, so the open form never flashes.
+  const html = await (await page.request.get("/")).text();
+  expect(html).toMatch(/<section[^>]*data-open="false"/);
+
+  await page.goto("/");
+  const make = page.getByRole("button", { name: "Make custom order" });
+  const close = page.getByRole("button", { name: "Close the custom order form" });
+  const piece = page.getByLabel(/I'd like a/);
+  await expect(page.getByRole("heading", { level: 1, name: "Have it made for you" })).toBeVisible();
+  await expect(make).toBeVisible();
+  await expect(make).toHaveAttribute("aria-expanded", "false");
+  await expect(piece).toBeHidden();
+  await expect(page.getByRole("link", { name: "Ask for this piece" })).toBeHidden();
+  await expect(close).toBeHidden();
+
+  await make.click();
+  await expect(piece).toBeVisible();
+  await expect(make).toBeHidden();
+  // Focus goes to the form area, not a text box (no phone keyboard).
+  await expect(page.getByRole("group", { name: "Have it made for you" })).toBeFocused();
+
+  await piece.fill("Moses basket");
+  await close.click();
+  await expect(piece).toBeHidden();
+  await expect(make).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await make.click();
+  await expect(piece).toBeVisible();
+  await expect(piece).toHaveValue("Moses basket");
+});
+
+test("homepage tag: error messages show in full", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  await openTag(page);
+  await page.getByRole("link", { name: "Ask for this piece" }).click();
+  // Let the unfolding finish, then nothing may stick out of the tag.
+  await page.waitForTimeout(900);
+  const form = (await page.getByRole("group", { name: "Have it made for you" }).boundingBox())!;
+  const section = (await page.locator("section.cozi-tag").boundingBox())!;
+  const parts = [
+    page.getByText("Tell us what you'd like us to make."),
+    page.getByText("Tell us your colours."),
+    page.getByText(/^Nothing to pay now/),
+  ];
+  for (const part of parts) {
+    await expect(part).toBeVisible();
+    const box = (await part.boundingBox())!;
+    expect(box.height).toBeGreaterThan(15);
+    expect(box.y).toBeGreaterThanOrEqual(form.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(form.y + form.height);
+    expect(box.x).toBeGreaterThanOrEqual(form.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(form.x + form.width);
+  }
+  expect(form.y + form.height).toBeLessThan(section.y + section.height);
+});
+
+for (const width of [320, 390, 768]) {
+  test(`homepage tag: no sideways scrolling at ${width}px, open or closed`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/");
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await expect(page.getByRole("button", { name: "Make custom order" })).toBeVisible();
+    expect(await overflow()).toBe(0);
+    await openTag(page);
+    await page.waitForTimeout(900);
+    expect(await overflow()).toBe(0);
+  });
+}
+
+test("homepage tag with reduced motion: usable straight after the tap, no sway", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  // Read in the same turn as the tap, with no waiting for any movement.
+  const state = await page.getByRole("button", { name: "Make custom order" }).evaluate(async (button: HTMLButtonElement) => {
+    const tag = button.closest("section")!;
+    const sway = getComputedStyle(tag.querySelector(".cozi-tag__hang")!).animationName;
+    button.click();
+    await new Promise((done) => setTimeout(done, 0));
+    const lines = [...tag.querySelectorAll(".cozi-tag__line")].map((el) => getComputedStyle(el).opacity);
+    return { sway, lines, moving: tag.getAnimations({ subtree: true }).length, width: tag.querySelector(".cozi-tag__card")!.clientWidth };
+  });
+  expect(state).toEqual({ sway: "none", lines: Array(7).fill("1"), moving: 0, width: 358 });
+  await page.getByLabel(/I'd like a/).fill("Chunky throw");
+});
+
+test("homepage tag: Tab never reaches the form while it's closed", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+  const make = page.getByRole("button", { name: "Make custom order" });
+  await expect(make).toBeVisible();
+  let reachedButton = false;
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press("Tab");
+    const at = await page.evaluate(() => {
+      const el = document.activeElement;
+      return { inForm: !!el?.closest(".cozi-tag__fold--form, .cozi-tag__close"), onButton: !!el?.closest(".cozi-tag__fold--intro"), pastTag: !!el?.closest("#newsletter") };
+    });
+    expect(at.inForm).toBe(false);
+    reachedButton ||= at.onButton;
+    if (at.pastTag) break;
+  }
+  expect(reachedButton).toBe(true);
 });
 
 /** Answers the request API in the browser and collects what was sent. */
@@ -85,6 +202,7 @@ test("request page: receipt without a photo, edit in place, then send once", asy
   const sent = await captureRequests(page);
 
   await page.goto("/");
+  await openTag(page);
   await askForThrow(page);
   await expect(page.getByRole("heading", { name: "Custom order request" })).toBeVisible();
   // The floating chat bubble would cover the fields.
@@ -117,8 +235,10 @@ test("request page: receipt without a photo, edit in place, then send once", asy
   await expectSent(page, "Sarah", ["Chunky throw", "wine red & ivory", "130 x 170 cm", "A gift"]);
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({ name: "Sarah", email: "sarah@example.com", whatsapp: "087 123 4567", country: "IE", pieceName: "Chunky throw", size: "130 x 170 cm", forWhom: "A gift" });
-  // Sent, so the homepage tag starts empty again.
+  // Sent, so the homepage tag starts closed and empty again.
   await page.goto("/");
+  await expect(page.getByRole("button", { name: "Make custom order" })).toBeVisible();
+  await expect(page.getByLabel(/I'd like a/)).toBeHidden();
   await expect(page.getByLabel(/I'd like a/)).toHaveValue("");
 });
 
@@ -126,6 +246,7 @@ test("a request that fails to send keeps everything typed", async ({ page }) => 
   await page.route("**/api/custom-order-request", (route) => route.fulfill({ status: 500, json: { error: "x" } }));
   await page.setViewportSize(PHONE);
   await page.goto("/");
+  await openTag(page);
   await askForThrow(page);
   await page.getByLabel("Your name").fill("Sarah");
   await page.getByLabel("Email").fill("sarah@example.com");
