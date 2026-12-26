@@ -2,26 +2,37 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import AdminNav from "@/components/AdminNav";
+import AdminTopBar from "@/components/admin/AdminTopBar";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAdminEmail } from "@/lib/auth/isAdmin";
+
+/** Requests with no price yet. 0 when it can't be read (e.g. before migration 024). */
+async function countWaiting(): Promise<number> {
+  const db = createAdminClient() as unknown as SupabaseClient;
+  const { count } = await db.from("custom_orders").select("id", { count: "exact", head: true }).eq("status", "requested");
+  return count ?? 0;
+}
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
+  // Signed-out visitors are sent to the login page by proxy.ts, before this.
   if (!user || !isAdminEmail(user.email)) redirect("/");
-
-  
+  const waiting = await countWaiting();
 
   return (
-    <div className="min-h-screen flex" style={{ backgroundColor: "#F3F0EB" }}>
-      {/* Sidebar */}
-      <aside className="w-56 shrink-0 flex flex-col" style={{ backgroundColor: "#2C1810" }}>
+    <div className="min-h-screen lg:flex" style={{ backgroundColor: "#F3F0EB" }}>
+      {/* Phones and tablets: a top bar with a menu. From lg: the sidebar. */}
+      <AdminTopBar waitingCustomOrders={waiting} />
+      <aside className="hidden w-56 shrink-0 lg:flex flex-col" style={{ backgroundColor: "#2C1810" }}>
         <div className="px-5 py-5 border-b border-white/10">
           <p className="text-xs uppercase tracking-[0.2em] text-white/40 font-body mb-0.5">Admin Panel</p>
           <p className="font-heading italic text-lg text-white leading-tight">Cozi Handmade</p>
         </div>
 
-        <AdminNav />
+        <AdminNav waitingCustomOrders={waiting} />
 
         <div className="p-4 border-t border-white/10 space-y-1">
           <Link

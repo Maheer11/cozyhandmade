@@ -159,3 +159,52 @@ export async function stripeCharge(paymentIntentId: string): Promise<{ amountRec
   const intent = await new Stripe(key).paymentIntents.retrieve(paymentIntentId);
   return { amountReceived: intent.amount_received, currency: intent.currency, status: intent.status };
 }
+
+export interface CustomOrderRecord {
+  id: string;
+  status: string;
+  price_version: number;
+  pay_token: string | null;
+  payment_intent_id: string | null;
+}
+
+/** The custom order made for this (unique) customer name, or null. */
+export async function customOrderFor(customerName: string): Promise<CustomOrderRecord | null> {
+  const { data, error } = await withNetworkRetry(() =>
+    testDb().from("custom_orders").select("id, status, price_version, pay_token, payment_intent_id").eq("customer_name", customerName).maybeSingle()
+  );
+  if (error) throw new Error(`Failed reading custom_orders: ${error.message}`);
+  return data as CustomOrderRecord | null;
+}
+
+/** Changes a custom order directly, e.g. to make its link expire. */
+export async function patchCustomOrder(id: string, patch: Record<string, unknown>): Promise<void> {
+  const { error } = await testDb().from("custom_orders").update(patch).eq("id", id);
+  if (error) throw new Error(`Failed updating custom order: ${error.message}`);
+}
+
+/** Removes one test custom order and everything its payment created. */
+export async function deleteCustomOrderFor(customerName: string): Promise<void> {
+  const row = await customOrderFor(customerName);
+  if (!row) return;
+  const db = testDb();
+  await db.from("email_deliveries").delete().eq("order_id", row.id);
+  await db.from("transactions").delete().eq("order_id", row.id);
+  await db.from("pending_stripe_orders").delete().eq("custom_order_id", row.id);
+  const { error } = await db.from("custom_orders").delete().eq("id", row.id);
+  if (error) throw new Error(`Failed deleting custom order: ${error.message}`);
+  await db.from("orders").delete().eq("id", row.id);
+}
+
+/** False when .env.test's Stripe secret key is a placeholder or revoked. */
+export async function stripeKeyWorks(): Promise<boolean> {
+  const key = parsed?.STRIPE_SECRET_KEY;
+  if (!key?.startsWith("sk_test_")) return false;
+  try {
+    await new Stripe(key).paymentIntents.list({ limit: 1 });
+    return true;
+  } catch (err) {
+    if (err instanceof Stripe.errors.StripeAuthenticationError) return false;
+    throw err;
+  }
+}

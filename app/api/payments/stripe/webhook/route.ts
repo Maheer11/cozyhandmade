@@ -18,6 +18,7 @@ import { NextResponse } from "next/server";
 import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { VerifiedItem } from "@/lib/checkout/repriceItems";
+import { CUSTOM_ORDER_TERMS } from "@/config/custom-order-terms";
 
 // lib/supabase/types.ts has no Relationships/Functions maps, so the
 // generated-typed client resolves every query to `never`. The untyped client
@@ -36,6 +37,8 @@ interface PendingStripeOrder {
   shipping_amount: number | null;
   currency: string;
   resolved_at: string | null;
+  /** Set for a custom order paid through its payment link (migration 024). */
+  custom_order_id?: string | null;
 }
 
 // Deletes the stripe_webhook_events row for this event before returning a
@@ -236,7 +239,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, note: "Charge did not match the staged order; no order created" });
   }
 
-  const { data: orderId, error: rpcError } = await db.rpc("checkout_verified_order", {
+  const customOrderId = pending.custom_order_id ?? null;
+  const { data: orderId, error: rpcError } = customOrderId ? await db.rpc("record_custom_order_payment", {
+    p_custom_order_id: customOrderId,
+    p_payment_intent_id: paymentIntent.id,
+    p_total_amount: pending.total_amount,
+    p_shipping_amount: pending.shipping_amount ?? 0,
+    p_currency: pending.currency,
+    p_charged_amount: paymentIntent.amount_received / 100,
+    p_delivery_address: pending.delivery_address,
+  }) : await db.rpc("checkout_verified_order", {
     p_user_id: pending.user_id,
     p_total_amount: pending.total_amount,
     p_delivery_address: pending.delivery_address,
@@ -249,6 +261,18 @@ export async function POST(request: Request) {
   });
 
   if (rpcError) {
+    // A custom order the database refuses (already paid by another payment,
+    // cancelled, or a different amount) will be refused every time: no order,
+    // no retry, and a loud line so it can be refunded by hand.
+    if (customOrderId && rpcError.message?.startsWith("CUSTOM_ORDER_")) {
+      console.error(
+        `Stripe webhook: CUSTOM ORDER NOT RECORDED, refund needed — intent ${paymentIntent.id}, ` +
+        `custom order ${customOrderId}, received ${paymentIntent.amount_received} ${paymentIntent.currency.toUpperCase()}: ${rpcError.message}`
+      );
+      await markDone(db, event.id);
+      return NextResponse.json({ received: true, note: "Custom order could not be recorded; no order created" });
+    }
+
     if (rpcError.message?.startsWith("OUT_OF_STOCK:")) {
       const productName = rpcError.message.split("OUT_OF_STOCK:")[1]?.trim();
       console.error(`Stripe webhook: out of stock (${productName}) for intent ${paymentIntent.id} — issuing refund`);
@@ -388,6 +412,13 @@ export async function POST(request: Request) {
     deliveryAddress.country,
   ).estimatedDays;
   const placedAt = new Date();
+  const customOrder = customOrderId
+    ? {
+        makingTime: (pending.items[0] as { making_time?: string } | undefined)?.making_time ?? "to be confirmed",
+        pickup: pending.delivery_address?.delivery_method === "pickup",
+        terms: CUSTOM_ORDER_TERMS,
+      }
+    : undefined;
 
   // Kept, not deleted: the row is the record of what was staged for this
   // payment, and resolved_at is how a later delivery for the same intent
@@ -447,6 +478,7 @@ export async function POST(request: Request) {
         deliveryAddress,
         estimatedDays,
         placedAt,
+        customOrder,
       }),
     );
   }
@@ -463,6 +495,7 @@ export async function POST(request: Request) {
         deliveryAddress,
         estimatedDays,
         placedAt,
+        customOrder,
       }),
     );
   }

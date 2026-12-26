@@ -58,6 +58,7 @@ class FakeQuery implements PromiseLike<Result> {
   upsert(row: Row): this { this.op = "insert"; this.payload = row; return this; }
   eq(column: string, value: unknown): this { this.filters.push((r) => r[column] === value); return this; }
   in(column: string, values: unknown[]): this { this.filters.push((r) => values.includes(r[column])); return this; }
+  is(column: string, value: null): this { this.filters.push((r) => (r[column] ?? null) === value); return this; }
   lt(column: string, value: string): this { this.filters.push((r) => String(r[column]) < value); return this; }
   single(): this { this.mode = "single"; return this; }
   maybeSingle(): this { this.mode = "maybeSingle"; return this; }
@@ -82,12 +83,14 @@ class FakeQuery implements PromiseLike<Result> {
     } else if (this.op === "delete") {
       this.db.tables[this.name] = rows.filter((r) => !matched.includes(r));
     }
-    if (this.mode === "many") return { data: matched, error: null };
+    // Copies, as a real database returns: changing a row later must not change
+    // what a caller read earlier.
+    if (this.mode === "many") return { data: matched.map((r) => ({ ...r })), error: null };
     if (matched.length === 0) {
       return this.mode === "single"
         ? { data: null, error: { code: "PGRST116", message: "no rows" } }
         : { data: null, error: null };
     }
-    return { data: matched[0], error: null };
+    return { data: { ...matched[0] }, error: null };
   }
 }

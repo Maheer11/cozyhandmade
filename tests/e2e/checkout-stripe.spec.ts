@@ -63,7 +63,7 @@ test("cart -> checkout -> Stripe test card -> real confirmed order", async ({ pa
 
   // Open the first available product and add it to the cart.
   await page.locator("a[href^='/products/']").first().click();
-  await page.getByRole("button", { name: /add to cart/i }).click();
+  await page.getByRole("button", { name: /add to bag/i }).click();
 
   // The storefront is already EUR for a fresh visitor: detectRegion's cascade
   // is profile -> this visitor's own past explicit pick -> a hard EUR default,
@@ -78,7 +78,7 @@ test("cart -> checkout -> Stripe test card -> real confirmed order", async ({ pa
   // and the login page sends them straight back to /checkout via ?next=.
   // The cart lives in localStorage, so it survives the round trip.
   await page.goto("/checkout");
-  await expect(page.getByRole("heading", { name: /shipping information/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /contact/i })).toBeVisible();
   // The prompt's own link (the navbar has a generic "Sign In" too).
   await page.locator("a[href='/auth/login?next=/checkout']").click();
   await expect(page).toHaveURL(/\/auth\/login\?next=/);

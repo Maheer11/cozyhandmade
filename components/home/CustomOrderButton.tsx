@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { MouseEvent } from "react";
 import { cn } from "@/components/ui/cn";
 
 // "Make custom order" (owner's pick, 2026-12-26: "circle on the top corner").
@@ -39,8 +40,8 @@ export default function CustomOrderButton({
   label?: string;
   tone?: keyof typeof TONES;
   className?: string;
-  /** Runs before the link navigates (e.g. to save choices). */
-  onClick?: () => void;
+  /** Runs before the link navigates; call e.preventDefault() to stay (e.g. a missing field). */
+  onClick?: (e: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const t = TONES[tone];
   return (

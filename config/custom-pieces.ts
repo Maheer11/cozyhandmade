@@ -12,13 +12,12 @@
 //   that migration is applied. A piece without a photo shows a plain colour
 //   block
 //
-// Card payment for custom pieces needs the backend (Phase 2). Until then
-// CUSTOM_ORDER_PAYMENTS_OPEN stays false and the payment step says so.
+// Paying for a named piece straight away needs fixed prices, which don't exist
+// yet. While CUSTOM_ORDER_PAYMENTS_OPEN is false, a piece has two steps (details,
+// your details) and sends a request; the owner replies with a payment link
+// (Admin → Custom orders). The delivery and payment steps are kept for later.
 
 export const CUSTOM_ORDER_PAYMENTS_OPEN = false;
-
-/** Link to the custom order terms. null until the owner has the wording. */
-export const CUSTOM_ORDER_TERMS_HREF: string | null = null;
 
 export const CUSTOM_PIECE_TABS = ["Throws", "Baby", "Bags", "Baskets"] as const;
 export type CustomPieceTab = (typeof CUSTOM_PIECE_TABS)[number];

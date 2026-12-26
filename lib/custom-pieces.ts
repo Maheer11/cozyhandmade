@@ -106,7 +106,10 @@ export function validateCustomPieceInput(body: unknown): { value: CustomPieceInp
   return { value: { name, tab: b.tab, image, image_alt: image ? image_alt : "", display_order: order } };
 }
 
-/** A slug that is free to use for a new piece. */
+/** /custom-order/request is the phone tag's request page, so no piece may use it. */
+export const REQUEST_SLUG = "request";
+
+/** Slugs that belong to the site's own pages, so a new piece can't take them. */
 export function isReservedPieceSlug(slug: string): boolean {
-  return slug === SOMETHING_ELSE_SLUG;
+  return slug === SOMETHING_ELSE_SLUG || slug === REQUEST_SLUG;
 }

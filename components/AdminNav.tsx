@@ -45,6 +45,16 @@ const links = [
     ),
   },
   {
+    href: "/admin/custom-orders",
+    label: "Custom orders",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M7.5 8.25h9m-9 3.75h5.25M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/custom-pieces",
     label: "Custom pieces",
     icon: (
@@ -96,7 +106,8 @@ const links = [
   },
 ];
 
-export default function AdminNav() {
+/** waitingCustomOrders: requests with no price yet, shown as a count. */
+export default function AdminNav({ waitingCustomOrders = 0, onNavigate }: { waitingCustomOrders?: number; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <nav className="flex-1 p-3 space-y-1">
@@ -107,6 +118,7 @@ export default function AdminNav() {
           <Link
             key={link.href}
             href={link.href}
+            onClick={onNavigate}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
               active
                 ? "bg-white/15 text-white font-medium"
@@ -115,6 +127,12 @@ export default function AdminNav() {
           >
             {link.icon}
             {link.label}
+            {link.href === "/admin/custom-orders" && waitingCustomOrders > 0 && (
+              <span className="ml-auto min-w-5 rounded-full bg-[#F7D9C0] px-1.5 text-center text-xs font-semibold leading-5 text-[#4D1808]">
+                {waitingCustomOrders}
+                <span className="sr-only"> waiting</span>
+              </span>
+            )}
           </Link>
         );
       })}

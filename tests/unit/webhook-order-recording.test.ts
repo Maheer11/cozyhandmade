@@ -134,4 +134,52 @@ describe("Stripe webhook — order recording", () => {
     expect(db.rpcCalls).toHaveLength(0);
     expect(errorSpy.mock.calls.map((c: unknown[]) => String(c[0])).join("\n")).toContain("PAID WITH NO STAGED ORDER");
   });
+
+  it("a normal cart still goes through checkout_verified_order", async () => {
+    stagePending("pi_1", 92, 7);
+    await deliver(succeededEvent("evt_1", "pi_1", 9200));
+    expect(db.rpcCalls.map((c) => c.name)).toEqual(["checkout_verified_order"]);
+  });
+
+  describe("custom orders (payment link)", () => {
+    const stageCustom = () => {
+      stagePending("pi_1", 97, 12);
+      Object.assign(db.table("pending_stripe_orders")[0], { custom_order_id: "custom-1", user_id: null });
+    };
+
+    it("goes through record_custom_order_payment, once, even when delivered twice", async () => {
+      stageCustom();
+      const event = succeededEvent("evt_1", "pi_1", 9700);
+      await deliver(event);
+      await deliver(event);
+      await deliver(succeededEvent("evt_2", "pi_1", 9700));
+      expect(db.rpcCalls).toHaveLength(1);
+      expect(db.rpcCalls[0]).toMatchObject({
+        name: "record_custom_order_payment",
+        args: { p_custom_order_id: "custom-1", p_payment_intent_id: "pi_1", p_total_amount: 97, p_shipping_amount: 12, p_currency: "EUR", p_charged_amount: 97 },
+      });
+    });
+
+    it("a wrong amount creates no order", async () => {
+      stageCustom();
+      await deliver(succeededEvent("evt_1", "pi_1", 9600));
+      expect(db.rpcCalls).toHaveLength(0);
+    });
+
+    it("already paid by another payment: no order, no retry, logged for refund", async () => {
+      stageCustom();
+      db.rpcImpl = () => ({ data: null, error: { code: "P0001", message: "CUSTOM_ORDER_ALREADY_PAID:custom-1" } });
+      expect((await deliver(succeededEvent("evt_1", "pi_1", 9700))).status).toBe(200);
+      expect(errorSpy.mock.calls.map((c: unknown[]) => String(c[0])).join("\n")).toMatch(/refund needed.*pi_1/);
+      expect(db.table("stripe_webhook_events")[0].status).toBe("done");
+      expect(db.table("pending_stripe_orders")[0].resolved_at).toBeNull();
+    });
+
+    it("a database hiccup is retried by Stripe", async () => {
+      stageCustom();
+      db.rpcImpl = () => ({ data: null, error: { message: "connection lost" } });
+      expect((await deliver(succeededEvent("evt_1", "pi_1", 9700))).status).toBe(500);
+      expect(db.table("stripe_webhook_events")).toHaveLength(0);
+    });
+  });
 });

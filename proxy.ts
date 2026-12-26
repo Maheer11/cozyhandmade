@@ -26,7 +26,19 @@ export async function proxy(request: NextRequest) {
   );
 
   // Refreshes the session cookie on every request — keeps auth alive
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  // Signed out on an admin page (e.g. a link from an email): sign in, then
+  // come back to it. Who counts as an admin is still decided by the admin
+  // layout and by each admin API route.
+  const { pathname, search } = request.nextUrl;
+  if (!user && (pathname === "/admin" || pathname.startsWith("/admin/"))) {
+    const login = new URL("/auth/login", request.url);
+    login.searchParams.set("next", pathname + search);
+    const redirect = NextResponse.redirect(login);
+    supabaseResponse.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
+  }
 
   return supabaseResponse;
 }

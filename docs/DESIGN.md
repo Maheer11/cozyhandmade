@@ -114,14 +114,29 @@ sizes don't grow. Up to 1631px nothing changes.
   Hero and process photos: `config/home.ts`.
   Changes the same day (owner): phones and tablets (below lg) open with the
   "Have it made for you" tag instead of the orange hero
-  (`components/home/CustomOrderTag`, options in `config/custom-order.ts`;
-  pieces from Admin → Custom pieces; colours are a placeholder list until
-  she sends her yarn colours). The Cozi artwork above it is small and still
-  on a short peach band. "Ask for this piece" fills colour, timing and who
-  it's for into that piece's custom order and opens it. "Made for you" and
+  (`components/home/CustomOrderTag`; words, examples and limits in
+  `config/custom-order.ts`). The customer TYPES every line (piece, colours,
+  size, needed by); only "Is it a gift?" is a Yes / No choice. The Cozi
+  artwork above it is small and still on a short peach band. "Ask for this
+  piece" opens `/custom-order/request`: a Cozi receipt of what they typed
+  (logo, torn-paper edge, no product photo, no sizes or other choices),
+  editable in place, then "Your details" and "Send request". Nothing is paid
+  there (see "Custom orders" below). "Made for you" and
   "The bespoke process" are desktop only. Reviews are
   `components/home/HomeReviews` (one row of same-size cards, arrows from lg,
   full view in a native dialog); /products keeps `SocialProofSection`.
+- **Custom orders, as built (owner's decisions, 2026-12-26):** no account
+  needed. Every request form ends with the same "Your details" (name, email,
+  optional WhatsApp number, delivery country) and "Send request". It is saved
+  first (`custom_orders`, migration 024), the shop is emailed, then the
+  customer sees a short reference and "Chat on WhatsApp". The owner sets the
+  price in Admin → Custom orders and sends a private link, `/pay/<link>`, by
+  email or WhatsApp. Links last 7 days; the same link always shows the current
+  price. The paid order keeps the same reference and appears in Admin → Orders.
+  `/pay` uses the checkout's slim header, fields and card form
+  (`components/checkout/StripeCardForm`) with a burgundy button. Terms text:
+  `config/custom-order-terms.ts` (empty = no payment links on the live site).
+  Below lg the admin has a top bar with a menu instead of the sidebar.
 - Home (reference order, superseded): dark trust strip → header → hero → shop by category
   → in stock now → featured pieces → story (peach card) → custom order (brown
   card) → newsletter → footer. Hero: orange block, rounded bottom (32), eyebrow,
