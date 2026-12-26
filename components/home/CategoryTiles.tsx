@@ -1,60 +1,56 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Category } from "@/lib/products";
-import MobileShopShortcuts from "@/components/home/MobileShopShortcuts";
-import SectionHeader from "@/components/ui/SectionHeader";
+import { cn } from "@/components/ui/cn";
+import HomeSectionHeader from "./HomeSectionHeader";
 
 /**
- * "Shop by category" / "Find your piece". Phones get wrapping category chips
- * (MobileShopShortcuts); from lg, a grid of photo tiles, one
- * tap to that category. Only categories that hold products are passed in
- * (getStockedCategories), so nothing here leads to an empty page.
+ * "Shop by category" (option D, 2026-12-26): her categories from
+ * Admin → Categories (only ones that hold products, getStockedCategories),
+ * as flat photo tiles edge to edge with a caps name under each.
+ * Phones: two columns; with an odd count the first tile runs full width so
+ * the grid never ends on a gap. From md: one row (up to four across).
  */
+const MD_COLS = ["", "md:grid-cols-1", "md:grid-cols-2", "md:grid-cols-3", "md:grid-cols-4"];
+
 export default function CategoryTiles({ categories }: { categories: Category[] }) {
   if (categories.length === 0) return null;
+  const oddCount = categories.length % 2 === 1;
 
   return (
-    <section aria-labelledby="categories-heading" className="bg-cream">
-      <div className="page-container pt-12 lg:pt-20">
-        <SectionHeader
-          eyebrow="Shop by category"
-          title="Find your piece"
-          id="categories-heading"
-          seeAllHref="/products"
-        />
-
-        <MobileShopShortcuts categories={categories} />
-
-        <ul className="mt-8 hidden grid-cols-3 gap-5 lg:grid">
-          {categories.map((category) => (
-            <li key={category.id}>
+    <section aria-labelledby="categories-heading" className="pt-8 lg:pt-16">
+      <HomeSectionHeader id="categories-heading" title="Shop by category" href="/products" />
+      <ul className={cn("grid grid-cols-2 gap-0.5", MD_COLS[Math.min(categories.length, 4)])}>
+        {categories.map((category, i) => {
+          const wide = oddCount && i === 0;
+          return (
+            <li key={category.id} className={cn(wide && "col-span-2 md:col-span-1")}>
               <Link
                 href={`/products?category=${encodeURIComponent(category.id)}`}
-                className="focus-ring group relative block overflow-hidden rounded-card bg-peach/40
-                           transition-transform duration-150 active:scale-[0.98]"
+                className="focus-ring group block text-brown"
               >
-                <div className="relative aspect-[4/5]">
+                <span
+                  className={cn(
+                    "relative block overflow-hidden bg-peach md:aspect-auto md:h-[clamp(360px,39vw,640px)]",
+                    wide ? "aspect-[4/3]" : "aspect-[4/5]",
+                  )}
+                >
                   <Image
                     src={category.image}
                     alt=""
                     fill
-                    sizes="30vw"
-                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    sizes={wide ? "(min-width: 768px) 33vw, 100vw" : "(min-width: 768px) 33vw, 50vw"}
+                    className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                   />
-                  {/* Scrim so the white label reads on any photo. */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-brown/75 via-brown/10 to-transparent" />
-                  <span className="absolute inset-x-4 bottom-4 flex items-center justify-between gap-2 font-body text-lg font-semibold text-white">
-                    <span className="leading-tight">{category.name}</span>
-                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill bg-milk text-burgundy">
-                      →
-                    </span>
-                  </span>
-                </div>
+                </span>
+                <span className="block px-4 pb-3.5 pt-2.5 font-body text-[13px] font-semibold uppercase tracking-[0.08em] group-hover:underline lg:px-8 lg:pt-3.5 lg:text-[15px]">
+                  {category.name}
+                </span>
               </Link>
             </li>
-          ))}
-        </ul>
-      </div>
+          );
+        })}
+      </ul>
     </section>
   );
 }

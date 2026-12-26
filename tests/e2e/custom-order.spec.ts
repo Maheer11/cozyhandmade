@@ -19,33 +19,48 @@ test.beforeEach(async ({ page }) => {
   await skipIntro(page);
 });
 
-test("phone homepage leads with custom orders, and the tabs filter the pieces", async ({ page }) => {
+test("phone homepage: fashion shop layout (option D) leads with custom orders", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: /Handmade pieces, made just for you/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Your piece,\s*your colours/ })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Shop or made for you" }).getByRole("link", { name: "Made for you" })).toHaveAttribute("href", "/custom-order");
+
+  // Both "Make custom order" buttons go to the custom order page.
+  const buttons = page.getByRole("link", { name: "Make custom order", exact: true });
+  await expect(buttons).toHaveCount(2);
+  for (const b of await buttons.all()) await expect(b).toHaveAttribute("href", "/custom-order");
+
+  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeVisible();
+  await expect(page.getByText("Choose your piece, preferred colours and desired date.")).toBeVisible();
+  await expect(page.getByText("Your piece is thoughtfully handcrafted in Ireland.")).toBeVisible();
+
+  const madeForYou = page.locator("#made-for-you");
+  await expect(madeForYou.getByRole("link", { name: "Chunky throw" })).toHaveAttribute("href", "/custom-order/chunky-throw");
+  await expect(madeForYou.getByRole("link", { name: /Something else in mind/ })).toHaveAttribute("href", "/custom-order/something-else");
+  await expect(page.locator("#newsletter")).toBeAttached();
+});
+
+test("custom order page: the tabs filter the pieces", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/custom-order");
   const grid = page.locator("#custom-pieces");
-  await expect(grid.getByRole("heading", { name: "What shall we make for you?" })).toBeVisible();
   await expect(grid.getByRole("link", { name: "Chunky throw" })).toBeVisible();
 
   await grid.getByRole("button", { name: "Baskets" }).click();
   await expect(grid.getByRole("button", { name: "Baskets" })).toHaveAttribute("aria-pressed", "true");
   await expect(grid.getByRole("link", { name: "Chunky throw" })).toHaveCount(0);
   await expect(grid.getByRole("link", { name: "Moses basket" })).toBeVisible();
-
-  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeVisible();
-  await expect(page.getByText("Choose your piece, preferred colours and desired date.")).toBeVisible();
-  await expect(page.getByText("Your piece is thoughtfully handcrafted in Ireland.")).toBeVisible();
 });
 
-test("desktop homepage shows design E and keeps the other sections", async ({ page }) => {
+test("desktop homepage: same sections side by side, no sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: /Handmade\s+just for you/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Start a custom order", exact: true })).toHaveAttribute("href", "/custom-order");
-  await expect(page.getByLabel("Tell us the colours you'd like.")).toBeVisible();
-  // Brief: the "Your colours" card no longer mentions WhatsApp.
-  await expect(page.locator("section[aria-labelledby='desktop-hero-heading']")).not.toContainText("WhatsApp");
+  await expect(page.getByRole("heading", { level: 1, name: /Your piece,\s*your colours/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Make custom order", exact: true }).first()).toHaveAttribute("href", "/custom-order");
+  await expect(page.getByRole("heading", { name: "Made for you", exact: true })).toBeVisible();
   await expect(page.locator("#newsletter")).toBeAttached();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBe(0);
 });
 
 test("a piece: validation, going back keeps what was typed, Dublin pickup rule, no €0.00", async ({ page }) => {
