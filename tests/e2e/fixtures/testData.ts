@@ -208,3 +208,20 @@ export async function stripeKeyWorks(): Promise<boolean> {
     throw err;
   }
 }
+
+/** Adds one confirmed subscriber to the TEST project (nothing is emailed). */
+export async function addTestSubscriber(email: string): Promise<void> {
+  const now = new Date().toISOString();
+  const { error } = await withNetworkRetry(() =>
+    testDb().from("subscribers").upsert(
+      { email, status: "confirmed", source: "newsletter", consent_text: "E2E test", consent_at: now, confirmed_at: now },
+      { onConflict: "email" },
+    ),
+  );
+  if (error) throw new Error(`Could not add the test subscriber: ${error.message}`);
+}
+
+export async function removeTestSubscriber(email: string): Promise<void> {
+  const { error } = await withNetworkRetry(() => testDb().from("subscribers").delete().eq("email", email));
+  if (error) throw new Error(`Could not remove the test subscriber: ${error.message}`);
+}

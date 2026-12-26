@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { emailProblem } from "@/lib/intro";
+import { CONSENT_TEXT } from "@/lib/subscribe/consent";
 import { MILK_BUTTON } from "./SubscribePanel";
 
 /** "Send a new link" on the expired/used confirm page. Posts to /api/subscribe. */
@@ -69,7 +70,7 @@ export default function NewLinkForm({ defaultEmail = "" }: { defaultEmail?: stri
       <button type="submit" disabled={status === "sending"} className={`${MILK_BUTTON} mt-5 disabled:opacity-80`}>
         {status === "sending" ? "Sending…" : "Send a new link"}
       </button>
-      <p className="type-small mt-4 text-milk">By subscribing you agree to receive emails from Cozi Handmade.</p>
+      <p className="type-small mt-4 text-milk">{CONSENT_TEXT.newsletter}</p>
     </form>
   );
 }

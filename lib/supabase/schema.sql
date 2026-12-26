@@ -660,6 +660,51 @@ create policy "Reviews are publicly readable"
 
 
 -- ============================================================
+-- SUBSCRIBERS — email signups with double opt-in (migrations 018, 025)
+-- Server only: RLS on, no policies, no grants to customers.
+-- ============================================================
+create table if not exists public.subscribers (
+  id                     uuid primary key default gen_random_uuid(),
+  email                  text not null unique check (email = lower(email) and length(email) <= 254),
+  status                 text not null default 'pending'
+                           check (status in ('pending', 'confirmed', 'unsubscribed')),
+  source                 text not null check (source in ('intro', 'newsletter', 'import')),
+  consent_text           text not null,
+  consent_at             timestamptz not null,
+  confirm_token_hash     text unique,
+  confirm_expires_at     timestamptz,
+  confirm_sent_at        timestamptz,
+  confirmed_at           timestamptz,
+  unsubscribe_token_hash text unique,
+  unsubscribed_at        timestamptz,
+  resend_contact_id      text,
+  country                text check (country ~ '^[A-Z]{2}$'),        -- migration 025
+  region                 text check (region ~ '^[A-Z0-9]{1,3}$'),    -- migration 025
+  device                 text check (length(device) <= 60),          -- migration 025
+  created_at             timestamptz not null default now(),
+  updated_at             timestamptz not null default now()
+);
+
+create index if not exists subscribers_status_idx on public.subscribers (status);
+
+create or replace function public.subscribers_touch_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists subscribers_touch_updated_at on public.subscribers;
+create trigger subscribers_touch_updated_at
+  before update on public.subscribers
+  for each row execute function public.subscribers_touch_updated_at();
+
+alter table public.subscribers enable row level security;
+revoke all on table public.subscribers from public, anon, authenticated;
+grant select, insert, update, delete on table public.subscribers to service_role;
+
+-- ============================================================
 -- CUSTOM ORDERS — request, agreed price, payment link (migration 024)
 -- Holds contact details and payment links: service role only, no policies.
 -- ============================================================

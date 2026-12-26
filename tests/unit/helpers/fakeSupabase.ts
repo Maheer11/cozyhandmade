@@ -6,12 +6,17 @@
 // rely on.
 
 export type Row = Record<string, unknown>;
-type Result = { data: unknown; error: { code?: string; message: string } | null };
+type Result = { data: unknown; error: { code?: string; message: string } | null; count?: number | null };
 
 export class FakeSupabase {
   tables: Record<string, Row[]> = {};
   rpcCalls: Array<{ name: string; args: Row }> = [];
   rpcImpl: (name: string, args: Row) => Result = () => ({ data: "order-1", error: null });
+
+  /** Columns a table doesn't have yet (a migration not applied). */
+  missingColumns: Record<string, string[]> = {};
+  /** Tables whose every query fails. */
+  broken = new Set<string>();
 
   constructor(private uniqueKeys: Record<string, string[]> = {}) {}
 
@@ -51,7 +56,19 @@ class FakeQuery implements PromiseLike<Result> {
 
   constructor(private db: FakeSupabase, private name: string) {}
 
-  select(): this { return this; }
+  private columns = "";
+  private head = false;
+  private sort: { column: string; ascending: boolean } | null = null;
+  private max = Infinity;
+
+  select(columns = "", options: { count?: string; head?: boolean } = {}): this {
+    this.columns = columns;
+    this.head = options.head ?? false;
+    return this;
+  }
+  gt(column: string, value: string): this { this.filters.push((r) => r[column] != null && String(r[column]) > value); return this; }
+  order(column: string, { ascending = true } = {}): this { this.sort = { column, ascending }; return this; }
+  limit(n: number): this { this.max = n; return this; }
   insert(row: Row): this { this.op = "insert"; this.payload = row; return this; }
   update(patch: Row): this { this.op = "update"; this.payload = patch; return this; }
   delete(): this { this.op = "delete"; return this; }
@@ -71,6 +88,15 @@ class FakeQuery implements PromiseLike<Result> {
   }
 
   private run(): Result {
+    if (this.db.broken.has(this.name)) return { data: null, count: null, error: { code: "57014", message: "query failed" } };
+    const missing = (this.db.missingColumns[this.name] ?? []).find((c) =>
+      this.op === "select" ? this.columns.split(", ").includes(c) : c in this.payload,
+    );
+    if (missing) {
+      return this.op === "select"
+        ? { data: null, error: { code: "42703", message: `column ${this.name}.${missing} does not exist` } }
+        : { data: null, error: { code: "PGRST204", message: `Could not find the '${missing}' column of '${this.name}' in the schema cache` } };
+    }
     if (this.op === "insert") {
       const result = this.db.insertRow(this.name, this.payload);
       if (result.error || this.mode === "many") return result;
@@ -85,7 +111,12 @@ class FakeQuery implements PromiseLike<Result> {
     }
     // Copies, as a real database returns: changing a row later must not change
     // what a caller read earlier.
-    if (this.mode === "many") return { data: matched.map((r) => ({ ...r })), error: null };
+    if (this.head) return { data: null, count: matched.length, error: null };
+    if (this.sort) {
+      const { column, ascending } = this.sort;
+      matched.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (ascending ? 1 : -1));
+    }
+    if (this.mode === "many") return { data: matched.slice(0, this.max).map((r) => ({ ...r })), error: null };
     if (matched.length === 0) {
       return this.mode === "single"
         ? { data: null, error: { code: "PGRST116", message: "no rows" } }
