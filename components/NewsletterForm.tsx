@@ -12,14 +12,18 @@ type Status = "idle" | "sending" | "done" | "error";
  * and nobody is added until they click the link in the confirmation email.
  * A failure says so and keeps the email in the box to try again.
  */
-export default function NewsletterForm() {
+export default function NewsletterForm({ tone = "light" }: { tone?: "light" | "dark" } = {}) {
+  // "dark": on the brown "Join the circle" band. Milk button with brown text
+  // (never burgundy on brown, docs/DESIGN.md §2); field and button side by
+  // side from sm.
+  const dark = tone === "dark";
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
 
   if (status === "done") {
     return (
-      <p className="type-body font-semibold text-success" role="status">
+      <p className={dark ? "type-body font-semibold text-milk" : "type-body font-semibold text-success"} role="status">
         Almost there: check your inbox. We sent a link to {email.trim().toLowerCase()} to confirm your place.
       </p>
     );
@@ -51,7 +55,7 @@ export default function NewsletterForm() {
 
   return (
     <div>
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate={false}>
+      <form className={dark ? "flex flex-col gap-4 sm:flex-row sm:items-start" : "flex flex-col gap-4"} onSubmit={handleSubmit} noValidate={false}>
         <Input
           id="newsletter-email"
           label="Email address"
@@ -62,12 +66,20 @@ export default function NewsletterForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={status === "error" ? error : undefined}
+          tone={tone}
+          className={dark ? "sm:flex-1" : undefined}
         />
-        <Button type="submit" fullWidth disabled={status === "sending"}>
+        <Button
+          type="submit"
+          fullWidth={!dark}
+          variant={dark ? "onDark" : "primary"}
+          className={dark ? "w-full !rounded-[4px] uppercase tracking-[0.1em] sm:mt-7 sm:w-40" : undefined}
+          disabled={status === "sending"}
+        >
           {status === "sending" ? "Subscribing…" : "Subscribe"}
         </Button>
       </form>
-      <p className="type-caption mt-3 text-stone">
+      <p className={dark ? "type-caption mt-3 text-milk" : "type-caption mt-3 text-stone"}>
         By subscribing you agree to receive emails from Cozi Handmade.
       </p>
     </div>

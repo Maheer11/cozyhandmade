@@ -98,7 +98,21 @@ sizes don't grow. Up to 1631px nothing changes.
 - Header. Mobile: cream, menu left, logo centre, search + bag (count) right,
   1px bottom line, sticky. Desktop: logo left, inline nav (Shop, Collections,
   Featured, Custom order), search, account, bag; no bottom nav.
-- Home (reference order): dark trust strip → header → hero → shop by category
+- **Home, as built (owner's pick, 2026-12-26: option D "fashion shop",
+  replaces the lines below and the mobile hero note):** one set of sections
+  for phones and desktop, photos edge to edge, flat square-cornered tiles,
+  caps headings. Order: header (unchanged) → SHOP | MADE FOR YOU links →
+  campaign hero (photo + orange block, h1 "Your piece, your colours", desktop
+  3/5 + 2/5) → shop by category (Admin → Categories) → in stock now (sideways
+  row on phones, five across from lg, like hearts) → the bespoke process →
+  made for you (first four custom pieces + "Something else in mind?") →
+  featured pieces → real reviews (flat look) → join the circle (brown band,
+  pebble logo, milk form) → footer. The Our story card, the desktop trust row
+  and the marquee were dropped. "Make custom order" button: a rectangle with
+  a round arrow badge on its top-right corner (`components/home/CustomOrderButton`;
+  milk on orange, burgundy on cream; radius 4, an exception to the pill rule).
+  Hero and process photos: `config/home.ts`.
+- Home (reference order, superseded): dark trust strip → header → hero → shop by category
   → in stock now → featured pieces → story (peach card) → custom order (brown
   card) → newsletter → footer. Hero: orange block, rounded bottom (32), eyebrow,
   Display heading, intro copy, product image + price pill, milk primary + milk
