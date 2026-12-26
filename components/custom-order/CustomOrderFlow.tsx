@@ -28,6 +28,7 @@ import {
   sizePriceEUR,
   type CustomPiece,
 } from "@/config/custom-pieces";
+import { FOR_WHO_CHOICES } from "@/config/custom-order";
 import { Field, SelectField } from "@/components/checkout/fields";
 import { COUNTRY_OPTIONS, validateShip, type ShipErrors, type ShipInfo } from "@/lib/checkout/address";
 import { calculateShipping, isDublinPickupEligible } from "@/lib/checkout/shipping";
@@ -365,6 +366,19 @@ function PieceDetails({ piece, sameTab, draft, update, onNext }: {
         value={draft.when}
         onChange={(when) => update({ when })}
       />
+
+      {/* Optional; filled in when the customer came from the homepage tag. */}
+      <h2 id={`${ids}-for`} className={fieldLabelClass}>Who&apos;s it for?</h2>
+      <div className="[&>div]:flex-wrap">
+        <ChoiceGroup
+          label="Who's it for"
+          labelId={`${ids}-for`}
+          options={FOR_WHO_CHOICES}
+          value={draft.forWhom}
+          fill={false}
+          onChange={(forWhom) => update({ forWhom })}
+        />
+      </div>
 
       <ActionBar label={priceLabel} value={price != null ? formatAmount(price) : TBC}>
         <button type="button" onClick={next} className={actionButtonClass}>

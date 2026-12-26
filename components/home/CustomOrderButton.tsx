@@ -21,6 +21,11 @@ const TONES = {
     button: "bg-milk text-brown hover:bg-white",
     badge: "bg-burgundy text-milk border-orange",
   },
+  /** On a white card (the homepage tag). */
+  white: {
+    button: "bg-burgundy text-milk hover:bg-burgundy-dark",
+    badge: "bg-brown text-milk border-white",
+  },
 } as const;
 
 export default function CustomOrderButton({
@@ -28,11 +33,14 @@ export default function CustomOrderButton({
   label = "Make custom order",
   tone = "cream",
   className,
+  onClick,
 }: {
   href?: string;
   label?: string;
   tone?: keyof typeof TONES;
   className?: string;
+  /** Runs before the link navigates (e.g. to save choices). */
+  onClick?: () => void;
 }) {
   const t = TONES[tone];
   return (
@@ -40,6 +48,7 @@ export default function CustomOrderButton({
     <span className={cn("relative mr-3.5 mt-3.5 inline-block lg:mr-4 lg:mt-4", className)}>
       <Link
         href={href}
+        onClick={onClick}
         className={cn(
           "focus-ring flex h-14 w-full items-center rounded-[4px] pl-5 pr-16 font-body text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors duration-150 lg:h-[60px] lg:pl-6 lg:text-sm",
           t.button,

@@ -3,7 +3,7 @@
 // Likes in the browser: which items this device liked (localStorage), the
 // device's random id (not personal data), and a toggle that saves through
 // POST /api/likes. Same storage keys and behaviour as the earlier phone hero
-// carousel (components/home/HeroMobileCarousel), so existing likes carry over.
+// carousel (since removed), so existing likes carry over.
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { likeKey, type LikeSource } from "@/lib/likes";

@@ -5,7 +5,8 @@ import HomeSectionHeader from "./HomeSectionHeader";
 
 /**
  * "Made for you" (option D, 2026-12-26): the first four custom pieces from
- * /admin/custom-pieces, flat tiles with caps names (two across on phones,
+ * /admin/custom-pieces. Desktop only (lg+): the owner took it off phones and
+ * tablets on 2026-12-26. Flat tiles with caps names (two across on phones,
  * four from md), then "Something else in mind?". Each opens that piece's
  * custom order; "All pieces" goes to /custom-order.
  */
@@ -13,7 +14,7 @@ export default function MadeForYou({ pieces }: { pieces: CustomPiece[] }) {
   const shown = pieces.slice(0, 4);
 
   return (
-    <section id="made-for-you" aria-labelledby="made-for-you-heading" className="scroll-mt-24 pt-10 lg:pt-20">
+    <section id="made-for-you" aria-labelledby="made-for-you-heading" className="hidden scroll-mt-24 lg:block lg:pt-20">
       <HomeSectionHeader id="made-for-you-heading" title="Made for you" href="/custom-order" linkLabel="All pieces" />
       {shown.length > 0 && (
         <ul className="grid grid-cols-2 gap-0.5 md:grid-cols-4">

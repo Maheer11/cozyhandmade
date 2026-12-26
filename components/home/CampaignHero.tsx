@@ -2,20 +2,23 @@ import Image from "next/image";
 import { HOME_HERO_PHOTO } from "@/config/home";
 import CustomOrderButton from "./CustomOrderButton";
 
-// Top of the homepage (option D, 2026-12-26). Phones and tablets: the photo
-// edge to edge, then the orange block. From lg: photo left (3/5), orange
-// block right (2/5). Milk text on orange (5.46:1); the button is the milk
-// "orange" tone, never burgundy on orange (docs/DESIGN.md §2).
+// Top of the desktop homepage (option D, 2026-12-26): photo left (3/5),
+// orange block right (2/5). Phones and tablets show the "Have it made for
+// you" tag instead (CustomOrderTag; owner's decision, 2026-12-26), so this is
+// hidden below lg and the photo asks for the smallest file there. Milk text
+// on orange (5.46:1); the button is the milk "orange" tone, never burgundy on
+// orange (docs/DESIGN.md §2).
 export default function CampaignHero() {
   return (
-    <section aria-labelledby="home-hero-heading" className="lg:grid lg:h-[clamp(560px,44vw,760px)] lg:grid-cols-[3fr_2fr]">
+    <section aria-labelledby="home-hero-heading" className="hidden lg:grid lg:h-[clamp(560px,44vw,760px)] lg:grid-cols-[3fr_2fr]">
       <div className="relative h-[min(113vw,560px)] bg-peach md:h-[560px] lg:h-full">
         <Image
           src={HOME_HERO_PHOTO.src}
           alt={HOME_HERO_PHOTO.alt}
           fill
-          preload
-          sizes="(min-width: 1024px) 60vw, 100vw"
+          loading="eager"
+          fetchPriority="high"
+          sizes="(min-width: 1024px) 60vw, 1px"
           className="object-cover"
         />
       </div>

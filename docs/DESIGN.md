@@ -112,6 +112,16 @@ sizes don't grow. Up to 1631px nothing changes.
   a round arrow badge on its top-right corner (`components/home/CustomOrderButton`;
   milk on orange, burgundy on cream; radius 4, an exception to the pill rule).
   Hero and process photos: `config/home.ts`.
+  Changes the same day (owner): phones and tablets (below lg) open with the
+  "Have it made for you" tag instead of the orange hero
+  (`components/home/CustomOrderTag`, options in `config/custom-order.ts`;
+  pieces from Admin → Custom pieces; colours are a placeholder list until
+  she sends her yarn colours). The Cozi artwork above it is small and still
+  on a short peach band. "Ask for this piece" fills colour, timing and who
+  it's for into that piece's custom order and opens it. "Made for you" and
+  "The bespoke process" are desktop only. Reviews are
+  `components/home/HomeReviews` (one row of same-size cards, arrows from lg,
+  full view in a native dialog); /products keeps `SocialProofSection`.
 - Home (reference order, superseded): dark trust strip → header → hero → shop by category
   → in stock now → featured pieces → story (peach card) → custom order (brown
   card) → newsletter → footer. Hero: orange block, rounded bottom (32), eyebrow,
