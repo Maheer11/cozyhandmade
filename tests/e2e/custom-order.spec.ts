@@ -261,16 +261,34 @@ test("request page opened with nothing typed offers a way to start", async ({ pa
   await expect(page.getByRole("link", { name: "Start a request" })).toHaveAttribute("href", "/");
 });
 
-test("custom order page: the tabs filter the pieces", async ({ page }) => {
+for (const viewport of [PHONE, { width: 1440, height: 900 }]) {
+  test(`custom order page at ${viewport.width}px: the same form, already open, no pieces or photos to pick`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    // Open in the server's HTML too, so it never flashes closed.
+    expect(await (await page.request.get("/custom-order")).text()).toMatch(/<section[^>]*data-open="true"/);
+    await page.goto("/custom-order");
+    await expect(page.getByRole("heading", { level: 1, name: "Have it made for you" })).toBeVisible();
+    await expect(page.getByLabel(/I'd like a/)).toHaveValue("");
+    await expect(page.locator('main a[href^="/custom-order/"]')).toHaveCount(1); // "Ask for this piece"
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+    await askForThrow(page);
+    await expect(page.locator("main").getByText("Chunky throw")).toBeVisible();
+  });
+}
+
+test("the policy in short sits above 'Send request', with the full text underneath", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await page.goto("/custom-order");
-  const grid = page.locator("#custom-pieces");
-  await expect(grid.getByRole("link", { name: "Chunky throw" })).toBeVisible();
-
-  await grid.getByRole("button", { name: "Baskets" }).click();
-  await expect(grid.getByRole("button", { name: "Baskets" })).toHaveAttribute("aria-pressed", "true");
-  await expect(grid.getByRole("link", { name: "Chunky throw" })).toHaveCount(0);
-  await expect(grid.getByRole("link", { name: "Moses basket" })).toBeVisible();
+  await askForThrow(page);
+  const policy = page.getByRole("region", { name: "Before you send" });
+  await expect(policy.getByRole("listitem")).toHaveCount(4);
+  await expect(policy.getByText("10. AGREEMENT")).toBeHidden();
+  const send = (await page.getByRole("button", { name: "Send request" }).boundingBox())!;
+  const box = (await policy.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan(send.y);
+  await policy.getByText("Read the full policy").click();
+  await expect(policy.getByText("10. AGREEMENT")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
 });
 
 test("desktop: the same flow as the phone, laid out for a wide screen", async ({ page }) => {
@@ -302,61 +320,33 @@ test("desktop: the same flow as the phone, laid out for a wide screen", async ({
   expect(Math.abs(details.y - receipt.y)).toBeLessThan(2);
 });
 
-test("a piece: two steps, going back keeps what was typed, no €0.00", async ({ page }) => {
+test("an old piece link opens the form with its name filled in", async ({ page }) => {
   await page.setViewportSize(PHONE);
   const sent = await captureRequests(page);
   await page.goto("/custom-order/chunky-throw");
-  await expect(page.getByRole("heading", { level: 1, name: "Chunky throw" })).toBeVisible();
-  await expect(page.getByText("1 of 2")).toBeVisible();
+  await expect(page).toHaveURL(/\/custom-order\?piece=chunky-throw$/);
+  await expect(page.getByLabel(/I'd like a/)).toHaveValue("Chunky throw");
+  await page.getByLabel(/Colours/).fill("Wine red and cream");
+  await page.getByRole("link", { name: "Ask for this piece" }).click();
+  await page.waitForURL(/\/custom-order\/request$/);
 
-  // Nothing chosen: both errors show.
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByText("Choose a size.")).toBeVisible();
-  await expect(page.getByText("Tell us your colours.")).toBeVisible();
-
-  await page.getByRole("button", { name: "Medium" }).click();
-  await page.getByLabel("Your colours").fill("Wine red and cream");
-  await page.getByRole("button", { name: "In a month" }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-
-  await expect(page.getByRole("heading", { level: 1, name: "Your details" })).toBeVisible();
-  // No full address while the price isn't agreed.
+  // No full address, and no price, while nothing is agreed.
   await expect(page.getByLabel("Street Address")).toHaveCount(0);
-  await page.getByLabel("Your name").fill("Sarah");
-
-  // Browser Back returns to the first step with everything kept.
-  await page.goBack();
-  await expect(page.getByRole("button", { name: "Medium" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("Your colours")).toHaveValue("Wine red and cream");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByLabel("Your name")).toHaveValue("Sarah");
   await expect(page.locator("body")).not.toContainText(/[€£$₦]\s?0[.,]00/);
-
+  await page.getByLabel("Your name").fill("Sarah");
   await page.getByLabel("Email").fill("sarah@example.com");
   await page.getByRole("combobox", { name: "Delivery country" }).click();
   await page.getByRole("option", { name: "Other" }).click();
   await page.getByLabel("Which country?").fill("Spain");
   await page.getByRole("button", { name: "Send request" }).click();
-  await expectSent(page, "Sarah", ["Chunky throw", "Medium", "Wine red and cream", "Spain"]);
-  expect(sent[0]).toMatchObject({ pieceSlug: "chunky-throw", size: "Medium", neededBy: "In a month", country: "ES" });
+  await expectSent(page, "Sarah", ["Chunky throw", "Wine red and cream", "Spain"]);
+  expect(sent[0]).toMatchObject({ pieceName: "Chunky throw", colours: "Wine red and cream", country: "ES" });
 });
 
-test("Something else: the idea, then the same details step", async ({ page }) => {
-  await page.setViewportSize(PHONE);
-  const sent = await captureRequests(page);
+test("the old 'something else' link opens the empty form", async ({ page }) => {
   await page.goto("/custom-order/something-else");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByText("Tell us what you have in mind so we can help.")).toBeVisible();
-  await page.getByLabel("Your idea").fill("A cushion for my sofa, about 45cm");
-  await page.getByLabel("Your colours").fill("Sage green");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-
-  await expect(page.getByText("2 of 2")).toBeVisible();
-  await page.getByLabel("Your name").fill("Sarah");
-  await page.getByLabel("Email").fill("sarah@example.com");
-  await page.getByRole("button", { name: "Send request" }).click();
-  await expectSent(page, "Sarah", ["A cushion for my sofa", "Sage green"]);
-  expect(sent[0]).toMatchObject({ pieceName: "Something else", notes: "A cushion for my sofa, about 45cm", colours: "Sage green" });
+  await expect(page).toHaveURL(/\/custom-order$/);
+  await expect(page.getByLabel(/I'd like a/)).toHaveValue("");
 });
 
 test("an unknown piece is a 404", async ({ page }) => {

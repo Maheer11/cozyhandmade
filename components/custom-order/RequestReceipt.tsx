@@ -9,6 +9,7 @@ import {
   CUSTOM_REQUEST_NOTE_MAX,
   type CustomRequestField,
 } from "@/config/custom-order";
+import { CUSTOM_ORDER_TERMS, CUSTOM_ORDER_TERMS_SHORT } from "@/config/custom-order-terms";
 import {
   EMPTY_CONTACT,
   sendRequest,
@@ -281,6 +282,21 @@ function RequestBody() {
           onChange={(e) => setNote(e.target.value)}
           className={cn(INPUT, INPUT_OK, "h-24 resize-none py-3 leading-6 focus:py-[11px]")}
         />
+
+        {/* The policy in short; the full text opens underneath. Agreeing (the
+            tick box) happens on the payment page. */}
+        <section aria-labelledby={`${id}-policy`} className="mt-6 rounded-[4px] border border-line bg-white px-4 pb-1 pt-4 font-body text-[13px] leading-5 text-brown">
+          <h3 id={`${id}-policy`} className="text-sm font-semibold">Before you send</h3>
+          <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-4 marker:text-burgundy">
+            {CUSTOM_ORDER_TERMS_SHORT.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+          <details>
+            <summary className="focus-ring mt-1 flex min-h-11 cursor-pointer items-center font-semibold text-burgundy underline underline-offset-4">
+              Read the full policy
+            </summary>
+            <p className="whitespace-pre-line border-t border-line py-4 [overflow-wrap:anywhere]">{CUSTOM_ORDER_TERMS}</p>
+          </details>
+        </section>
 
         <span className="relative mr-3.5 mt-9 block">
           <button

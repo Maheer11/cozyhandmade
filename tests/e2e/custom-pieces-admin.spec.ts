@@ -50,13 +50,9 @@ test("add → shows on the site → edit → delete", async ({ page }) => {
     await page.waitForURL((u) => u.pathname === "/admin/custom-pieces");
     await expect(page.getByText(`/custom-order/${slug}`)).toBeVisible();
 
-    // It's on /custom-order (under Bags) and its own page opens.
-    await page.goto("/custom-order");
-    await page.getByRole("button", { name: "Bags", exact: true }).click();
-    await expect(page.getByRole("link", { name })).toBeVisible();
-    const res = await page.goto(`/custom-order/${slug}`);
-    expect(res?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    // Its link opens the custom order form with its name filled in.
+    await page.goto(`/custom-order/${slug}`);
+    await expect(page.getByLabel(/I'd like a/)).toHaveValue(name);
 
     // Edit: rename and move to Baskets. The link stays the same.
     await page.goto(`/admin/custom-pieces/${slug}/edit`);
@@ -65,9 +61,8 @@ test("add → shows on the site → edit → delete", async ({ page }) => {
     await page.getByRole("button", { name: "Save changes" }).click();
     await page.waitForURL((u) => u.pathname === "/admin/custom-pieces");
     await expect(page.getByText(`${name} edited`)).toBeVisible();
-    await page.goto("/custom-order");
-    await page.getByRole("button", { name: "Baskets", exact: true }).click();
-    await expect(page.getByRole("link", { name: `${name} edited` })).toBeVisible();
+    await page.goto(`/custom-order/${slug}`);
+    await expect(page.getByLabel(/I'd like a/)).toHaveValue(`${name} edited`);
 
     // A photo without a description is refused by the server.
     const refused = await page.request.patch(`/api/admin/custom-pieces/${slug}`, {

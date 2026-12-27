@@ -101,7 +101,7 @@ sizes don't grow. Up to 1631px nothing changes.
 - **Home, as built (owner's pick, 2026-12-26: option D "fashion shop",
   replaces the lines below and the mobile hero note):** one set of sections
   for phones and desktop, photos edge to edge, flat square-cornered tiles,
-  caps headings. Order: header (unchanged) → SHOP | MADE FOR YOU links →
+  caps headings. Order: header (unchanged) → SHOP | MADE FOR YOU buttons (below lg only) →
   campaign hero (photo + orange block, h1 "Your piece, your colours", desktop
   3/5 + 2/5) → shop by category (Admin → Categories; phones: plain boxes that
   are the links, plus "Shop all", no photos or heading) → in stock now (sideways
@@ -137,7 +137,12 @@ sizes don't grow. Up to 1631px nothing changes.
   form doesn't push the page down. Categories are boxes without photos at every
   size (one row from md). The request page has the receipt on the left (stays
   in view) and "Your details" on the right. `CampaignHero`, `HomeBespoke` and
-  `MadeForYou` are kept in the code but not used on the homepage. Reviews are
+  `MadeForYou` are kept in the code but not used on the homepage. **One custom order flow
+  (owner, 2026-12-27):** `/custom-order` is the same tag with the form already
+  open, no pieces or photos; old piece links (`/custom-order/<slug>`) open it
+  with the piece's name filled in. "Before you send" (the policy in four lines,
+  full text underneath) sits above "Send request"; both texts are in
+  `config/custom-order-terms.ts`. Reviews are
   `components/home/HomeReviews` (one row of same-size cards, arrows from lg,
   full view in a native dialog); /products keeps `SocialProofSection`.
 - **Custom orders, as built (owner's decisions, 2026-12-26):** no account
