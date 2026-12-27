@@ -9,9 +9,7 @@ import { customOrderFor, deleteCustomOrderFor, patchCustomOrder, stripeKeyWorks,
  * the link. Runs against the TEST project only (playwright.config.ts guards
  * that) and removes what it creates.
  *
- * Needs a development server: a production build refuses payment links until
- * config/custom-order-terms.ts is filled in. Requires E2E_ADMIN_EMAIL in
- * .env.test = the email of TEST_CHECKOUT_USER_ID, and migration 024.
+ * Requires E2E_ADMIN_EMAIL in .env.test = the email of TEST_CHECKOUT_USER_ID, and migration 024.
  *
  * The last test pays with Stripe's test cards. It is skipped unless .env.test
  * has a working sk_test_ key; it also needs `stripe listen --forward-to
