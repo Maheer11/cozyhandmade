@@ -135,13 +135,17 @@ function RequestBody() {
   };
 
   return (
-    <div>
-      <h1 className="font-heading text-2xl font-semibold uppercase text-brown">Your request</h1>
-      <p className="mt-1 font-body text-sm text-stone">Check it, add your details, then send it to us.</p>
+    // Desktop: the receipt stays in view on the left while the details are
+    // filled in on the right. Phones: one under the other.
+    <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-16">
+      <div className="lg:col-span-2 lg:mb-8">
+        <h1 className="font-heading text-2xl font-semibold uppercase text-brown lg:text-[32px] lg:leading-[38px]">Your request</h1>
+        <p className="mt-1 font-body text-sm text-stone lg:mt-2 lg:text-base">Check it, add your details, then send it to us.</p>
+      </div>
 
       {/* ── The receipt ── */}
-      <section aria-labelledby={`${id}-receipt`} className="mt-5 drop-shadow-[0_6px_18px_rgba(77,24,8,0.10)]">
-        <div className="bg-white px-5 pb-5 pt-6">
+      <section aria-labelledby={`${id}-receipt`} className="mt-5 drop-shadow-[0_6px_18px_rgba(77,24,8,0.10)] lg:sticky lg:top-28 lg:mt-0">
+        <div className="bg-white px-5 pb-5 pt-6 lg:px-8 lg:pb-7 lg:pt-8">
           <div className="flex flex-col items-center text-center">
             <CoziLogo variant="mark" className="h-12 w-auto" />
             <h2 id={`${id}-receipt`} className="mt-3 font-body text-xs font-semibold uppercase tracking-[0.3em] text-brown">
@@ -254,7 +258,7 @@ function RequestBody() {
       </section>
 
       {/* ── Your details ── */}
-      <section aria-labelledby={`${id}-reply`} className="mt-8">
+      <section aria-labelledby={`${id}-reply`} className="mt-8 lg:mt-0">
         <h2 id={`${id}-reply`} className="font-heading text-lg font-semibold uppercase text-brown">Your details</h2>
         <ContactFields
           value={contact}

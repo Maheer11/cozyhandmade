@@ -10,13 +10,9 @@ import { pickHeroRows } from "@/lib/hero";
 import PrivateAccessIntro from "@/components/intro/PrivateAccessIntro";
 import PebbleLogo from "@/components/brand/PebbleLogo";
 import StoreTabs from "@/components/home/StoreTabs";
-import CampaignHero from "@/components/home/CampaignHero";
 import CustomOrderTag from "@/components/home/CustomOrderTag";
 import CategoryTiles from "@/components/home/CategoryTiles";
 import InStockRail, { type RailProduct } from "@/components/home/InStockRail";
-import HomeBespoke from "@/components/home/HomeBespoke";
-import MadeForYou from "@/components/home/MadeForYou";
-import { getCustomPieces } from "@/lib/custom-pieces";
 import {
   FEATURED_PIECE_STOCK_SELECT,
   featuredPieceMaxQuantity,
@@ -135,10 +131,6 @@ export default async function HomePage() {
     .eq("show_on_homepage", true)
     .order("display_order", { ascending: true });
 
-  // Custom pieces (/admin/custom-pieces): the phone grid and the desktop tiles.
-  // Started now, awaited where they render, so the read overlaps the others.
-  const customPiecesPromise = getCustomPieces(db);
-
   // Reviews are admin-managed (/admin/reviews) — no more hardcoded array.
   const { data: dbReviews } = await db
     .from("reviews")
@@ -199,7 +191,6 @@ export default async function HomePage() {
   const categories = await getStockedCategories(supabase);
 
   const railLikes = await railLikesPromise;
-  const customPieces = await customPiecesPromise;
 
   // Only what the owner picked ("Show on homepage") AND that has a real photo.
   // Owner's decision (2026-12-04): no automatic fill-in and no placeholder
@@ -229,21 +220,14 @@ export default async function HomePage() {
       ══════════════════════════════════════════════ */}
       <div className="mx-auto w-full 3xl:max-w-[96rem] 4xl:max-w-[118rem]">
         <StoreTabs />
-        {/* Phones and tablets: the "Have it made for you" tag. Desktop: the
-            photo + orange hero. Only one shows, so one h1 on screen. */}
+        {/* The "Have it made for you" tag: the page's h1 at every size */}
         <CustomOrderTag />
-        <CampaignHero />
 
-        {/* Her categories (Admin → Categories), photo tiles */}
+        {/* Her categories (Admin → Categories), a box each */}
         <CategoryTiles categories={categories} />
 
         {/* Buyable today, with like hearts */}
         <InStockRail products={railProducts} initialLikes={railLikes} />
-
-        <HomeBespoke />
-
-        {/* Custom pieces (Admin → Custom pieces) */}
-        <MadeForYou pieces={customPieces} />
 
         {/* /admin/featured-pieces items with "Show on homepage" on, sold out last */}
         <HomeFeaturedGrid items={homepageItems} />

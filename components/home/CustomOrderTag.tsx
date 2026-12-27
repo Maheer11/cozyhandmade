@@ -9,8 +9,9 @@ import { cn } from "@/components/ui/cn";
 import heroPhoto from "@/public/images/custom-order-hero.jpg";
 import CustomOrderButton from "./CustomOrderButton";
 
-// Top of the homepage on phones and tablets (below lg; owner's design,
-// 2026-12-26): a small "Have it made for you" tag hanging on a string over a
+// Top of the homepage at every size (owner's design, 2026-12-26). Phones: the
+// tag hangs in the middle. Desktop (lg): larger, over the wall on the right, so
+// the basket stays in view. A small "Have it made for you" tag hanging on a string over a
 // photo of the Moses basket. "Make custom order" unfolds the tag into the form;
 // the X folds it back. The customer TYPES what they want, line by line, so
 // nothing suggests a fixed product:
@@ -84,33 +85,32 @@ export default function CustomOrderTag() {
       aria-labelledby="custom-tag-heading"
       data-open={open}
       data-untouched={toggled === null || undefined}
-      className="cozi-tag relative isolate min-h-[480px] overflow-clip bg-line md:min-h-[640px] lg:hidden"
+      className="cozi-tag relative isolate min-h-[480px] overflow-clip bg-line md:min-h-[640px] lg:min-h-[clamp(700px,48vw,760px)]"
     >
-      {/* Wider than the screen when open (the photo covers the taller section),
-          hence 125vw. Desktop hides this section: 1vw (not 1px, which next/image
-          rounds up to its 640px file) gets it the tiniest one. */}
+      {/* Phones: wider than the screen when open (the photo covers the taller
+          section), hence 125vw. The page stops growing at 3xl and 4xl. */}
       <Image
         src={heroPhoto}
         alt=""
         fill
         loading="eager"
         fetchPriority="high"
-        sizes="(min-width: 1024px) 1vw, (min-width: 768px) 100vw, 125vw"
-        className="-z-10 object-cover object-[25%_0]"
+        sizes="(min-width: 2240px) 1888px, (min-width: 1632px) 1536px, (min-width: 768px) 100vw, 125vw"
+        className="-z-10 object-cover object-[25%_0] lg:object-[0_38%]"
       />
 
-      <div className="cozi-tag__hang relative pb-[86px] pt-[34px]">
+      <div className="cozi-tag__hang relative pb-[86px] pt-[34px] lg:pb-12 lg:pt-[72px]">
         <div className="cozi-tag__card relative mx-auto">
           <div aria-hidden="true" className="absolute inset-0 drop-shadow-[0_8px_20px_rgba(77,24,8,0.14)]">
             <div className="cozi-tag__paper h-full bg-white" />
           </div>
           {/* The string, from the top edge of the photo to the ring. */}
-          <div aria-hidden="true" className="absolute -top-[34px] left-1/2 z-10 h-14 w-0.5 -translate-x-1/2 bg-brown" />
+          <div aria-hidden="true" className="absolute -top-[34px] left-1/2 z-10 h-14 w-0.5 -translate-x-1/2 bg-brown lg:-top-[72px] lg:h-[94px]" />
 
           <div className="relative pt-3.5">
             {/* The tag's ring hole. */}
             <div aria-hidden="true" className="mx-auto mb-2 h-4 w-4 rounded-full border-4 border-[#C98A4B] bg-brown" />
-            <h1 id="custom-tag-heading" className="whitespace-nowrap text-center font-heading text-[20px] font-semibold leading-7 text-brown">
+            <h1 id="custom-tag-heading" className="whitespace-nowrap text-center font-heading text-[20px] font-semibold leading-7 text-brown lg:text-[28px] lg:leading-9">
               Have it made for you
             </h1>
 
@@ -129,8 +129,8 @@ export default function CustomOrderTag() {
             {/* Folded: the intro line and the button. */}
             <div className="cozi-tag__fold cozi-tag__fold--intro" inert={open}>
               <div>
-                <div className="mx-auto w-[222px] pb-[18px] pt-[3px]">
-                  <p className="text-center font-body text-[13px] leading-[19px] text-stone">
+                <div className="mx-auto w-[222px] pb-[18px] pt-[3px] lg:w-[300px] lg:pb-7 lg:pt-2">
+                  <p className="text-center font-body text-[13px] leading-[19px] text-stone lg:text-base lg:leading-6">
                     Describe it your way.
                     <br /> We make it by hand.
                   </p>
@@ -140,7 +140,7 @@ export default function CustomOrderTag() {
                     aria-expanded={open}
                     aria-controls={`${id}-form`}
                     onClick={() => setToggled(true)}
-                    className="focus-ring mt-3 flex h-12 w-full items-center justify-center gap-3 whitespace-nowrap rounded-[4px] bg-burgundy font-body text-[13px] font-semibold uppercase tracking-[0.1em] text-milk transition-colors duration-150 hover:bg-burgundy-dark"
+                    className="focus-ring mt-3 flex h-12 w-full items-center justify-center gap-3 whitespace-nowrap rounded-[4px] bg-burgundy font-body text-[13px] font-semibold uppercase tracking-[0.1em] text-milk transition-colors duration-150 hover:bg-burgundy-dark lg:mt-5 lg:h-14"
                   >
                     Make custom order
                     <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
@@ -161,7 +161,7 @@ export default function CustomOrderTag() {
                 tabIndex={-1}
                 className="outline-none"
               >
-                <div className="cozi-tag__form px-5 pb-6">
+                <div className="cozi-tag__form px-5 pb-6 lg:px-8 lg:pb-7">
                   <div className="mt-4 flex flex-col gap-2.5">
                     {CUSTOM_REQUEST_LINES.map((line, i) => {
                       const inputId = `${id}-${line.key}`;

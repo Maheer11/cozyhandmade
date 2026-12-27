@@ -41,7 +41,7 @@ test("phone homepage: the 'Have it made for you' tag is typed, and says what's m
   await expect(page.locator("#home-hero-heading")).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Shop or made for you" }).getByRole("link", { name: "Made for you" })).toHaveAttribute("href", "/custom-order");
 
-  // Owner (2026-12-26): "Made for you" and "The bespoke process" are desktop only.
+  // Owner (2026-12-26): no "Made for you" or "The bespoke process" sections.
   await expect(page.locator("#made-for-you")).toBeHidden();
   await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeHidden();
 
@@ -273,24 +273,33 @@ test("custom order page: the tabs filter the pieces", async ({ page }) => {
   await expect(grid.getByRole("link", { name: "Moses basket" })).toBeVisible();
 });
 
-test("desktop homepage: same sections side by side, plus the custom order sections", async ({ page }) => {
+test("desktop: the same flow as the phone, laid out for a wide screen", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: /Your piece,\s*your colours/ })).toBeVisible();
-  await expect(page.locator("#custom-tag-heading")).toBeHidden();
-  const buttons = page.getByRole("link", { name: "Make custom order", exact: true });
-  await expect(buttons).toHaveCount(2);
-  for (const b of await buttons.all()) await expect(b).toHaveAttribute("href", "/custom-order");
-
-  await expect(page.getByRole("heading", { name: "The bespoke process" })).toBeVisible();
-  await expect(page.getByText("Choose your piece, preferred colours and desired date.")).toBeVisible();
-  await expect(page.getByText("Your piece is thoughtfully handcrafted in Ireland.")).toBeVisible();
-  const madeForYou = page.locator("#made-for-you");
-  await expect(madeForYou.getByRole("link", { name: "Chunky throw" })).toHaveAttribute("href", "/custom-order/chunky-throw");
-  await expect(madeForYou.getByRole("link", { name: /Something else in mind/ })).toHaveAttribute("href", "/custom-order/something-else");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1, name: "Have it made for you" })).toBeVisible();
+  const categories = page.getByRole("navigation", { name: "Shop by category" });
+  await expect(categories.getByRole("link", { name: "Shop all" })).toHaveAttribute("href", "/products");
+  await expect(categories.locator("img")).toHaveCount(0);
+  await expect(page.locator("#made-for-you")).toHaveCount(0);
   await expect(page.locator("#newsletter")).toBeAttached();
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBe(0);
+
+  // The tag hangs on the right, and unfolding it doesn't push the page down.
+  const section = page.locator("section.cozi-tag");
+  const card = page.locator(".cozi-tag__card");
+  const closedHeight = (await section.boundingBox())!.height;
+  await openTag(page);
+  await expect.poll(async () => (await card.boundingBox())!.width).toBe(520);
+  expect((await card.boundingBox())!.x).toBeGreaterThan(720);
+  expect((await section.boundingBox())!.height).toBe(closedHeight);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+
+  // The request page: the receipt on the left, the details beside it.
+  await askForThrow(page);
+  const receipt = (await page.getByRole("region", { name: "Custom order request" }).boundingBox())!;
+  const details = (await page.getByRole("region", { name: "Your details" }).boundingBox())!;
+  expect(details.x).toBeGreaterThan(receipt.x + receipt.width);
+  expect(Math.abs(details.y - receipt.y)).toBeLessThan(2);
 });
 
 test("a piece: two steps, going back keeps what was typed, no €0.00", async ({ page }) => {
