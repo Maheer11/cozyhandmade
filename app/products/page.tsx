@@ -1,17 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
-import { mapProduct, type DbProduct } from "@/lib/db-products";
-import { mapCustomProduct, type DbCustomProduct } from "@/lib/db-custom-products";
+import { getPulledProductIds, mapProduct, withPulledFromSale, type DbProduct } from "@/lib/db-products";
 import { mapCategoriesWithFallback, type DbCategory } from "@/lib/db-categories";
 import ProductsContent from "@/components/ProductsContent";
-import type { Review } from "@/components/SocialProofSection";
-
-interface DbReview {
-  screenshot: string;
-  platform: "whatsapp" | "instagram";
-  customer_label: string | null;
-  location: string | null;
-  review_date: string | null;
-}
 
 export default async function ProductsPage() {
   const supabase = await createClient();
@@ -23,37 +13,17 @@ export default async function ProductsPage() {
     .select("*")
     .order("created_at", { ascending: false });
 
-  const { data: customData } = await db
-    .from("custom_products")
-    .select("*")
-    .order("display_order", { ascending: true });
-
   const { data: categoryRows } = await db
     .from("categories")
     .select("*") as { data: DbCategory[] | null };
 
-  // Reviews are admin-managed (/admin/reviews) — no more hardcoded array.
-  const { data: dbReviews } = await db
-    .from("reviews")
-    .select("*")
-    .order("display_order", { ascending: true });
-
-  const regularProducts = ((data ?? []) as DbProduct[]).map(mapProduct);
-  const customProducts = ((customData ?? []) as DbCustomProduct[]).map(mapCustomProduct);
-  const reviews: Review[] = (dbReviews ?? []).map((r: DbReview) => ({
-    screenshot: r.screenshot,
-    platform: r.platform,
-    customerLabel: r.customer_label ?? undefined,
-    location: r.location ?? undefined,
-    date: r.review_date ?? undefined,
-  }));
-
-  // Merge custom products first, then regular products
-  const allProducts = [...customProducts, ...regularProducts];
+  const pulled = await getPulledProductIds(db);
+  const regularProducts = ((data ?? []) as DbProduct[]).map((p) => withPulledFromSale(mapProduct(p), pulled));
+  const allProducts = regularProducts;
 
   const resolvedCategories = mapCategoriesWithFallback(
     categoryRows ?? [],
-    [...(data ?? []), ...(customData ?? [])]
+    data ?? []
   );
 
   // Only show categories that actually have a product in them — the
@@ -64,5 +34,5 @@ export default async function ProductsPage() {
     allProducts.some((p) => p.category === cat.id)
   );
 
-  return <ProductsContent products={allProducts} categories={availableCategories} reviews={reviews} />;
+  return <ProductsContent products={allProducts} categories={availableCategories} />;
 }

@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
+import { NewSubscribersMessage } from "@/components/admin/NewSubscribers";
 
 export default async function AdminDashboard() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -9,14 +10,12 @@ export default async function AdminDashboard() {
     { count: totalOrders },
     { count: pendingOrders },
     { count: totalProducts },
-    { count: customProducts },
     { data: revenueData },
     { data: recentOrders },
   ] = await Promise.all([
     db.from("orders").select("id", { count: "exact", head: true }),
     db.from("orders").select("id", { count: "exact", head: true }).eq("status", "pending"),
     db.from("products").select("id", { count: "exact", head: true }),
-    db.from("custom_products").select("id", { count: "exact", head: true }),
     db.from("orders").select("total_amount").neq("status", "cancelled"),
     db.from("orders")
       .select("id, status, total_amount, created_at, delivery_address")
@@ -41,22 +40,23 @@ export default async function AdminDashboard() {
   return (
     <div className="p-8">
       <div className="mb-7">
-        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <h1 className="text-2xl font-semibold text-gray-900">Dashboard</h1>
         <p className="text-sm text-gray-500 mt-0.5">Overview of your store</p>
       </div>
 
+      <NewSubscribersMessage />
+
       {/* Stats grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {[
           { label: "Total Revenue", value: `€${totalRevenue.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, sub: "all time", color: "#8B2035" },
           { label: "Total Orders",  value: (totalOrders ?? 0).toString(),               sub: "all time",      color: "#C9A96E" },
           { label: "Pending Orders", value: (pendingOrders ?? 0).toString(),             sub: "need attention", color: "#D97706" },
           { label: "Products",      value: (totalProducts ?? 0).toString(),             sub: "in catalogue",   color: "#059669" },
-          { label: "Beloved Pieces", value: (customProducts ?? 0).toString(),            sub: "custom products", color: "#D4A76A" },
         ].map((s) => (
           <div key={s.label} className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
             <p className="text-xs text-gray-500 font-medium uppercase tracking-wide mb-1">{s.label}</p>
-            <p className="text-2xl font-bold" style={{ color: s.color }}>{s.value}</p>
+            <p className="text-2xl font-semibold" style={{ color: s.color }}>{s.value}</p>
             <p className="text-xs text-gray-400 mt-0.5">{s.sub}</p>
           </div>
         ))}

@@ -7,7 +7,6 @@ import type { DbProduct } from "@/lib/db-products";
 import type { Category } from "@/lib/products";
 
 interface FormState {
-  productType: "regular" | "custom";
   name: string;
   price: string;
   original_price: string;
@@ -27,7 +26,8 @@ interface FormState {
   sizes: string[];
   variant_stock: Record<string, number>;
   variant_price: Record<string, number>;
-  display_order: string;
+  /** Option → photo URL from `images`; the product page gallery jumps to it. */
+  variant_image: Record<string, string>;
 }
 
 function variantKey(color: string, size: string) {
@@ -58,7 +58,6 @@ export interface ProductPrefill {
 
 function defaultState(product?: DbProduct, prefill?: ProductPrefill, categories?: Category[]): FormState {
   return {
-    productType:    "regular",
     name:           product?.name           ?? prefill?.name ?? "",
     price:          product?.price.toString()         ?? prefill?.price ?? "",
     original_price: product?.original_price?.toString() ?? "",
@@ -78,7 +77,7 @@ function defaultState(product?: DbProduct, prefill?: ProductPrefill, categories?
     sizes:          product?.sizes          ?? prefill?.sizes ?? [],
     variant_stock:  (product?.variant_stock as Record<string, number>) ?? {},
     variant_price:  (product?.variant_price as Record<string, number>) ?? prefill?.variant_price ?? {},
-    display_order:  "0",
+    variant_image:  (product?.variant_image as Record<string, string> | undefined) ?? {},
   };
 }
 
@@ -98,7 +97,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const set = (k: keyof FormState, v: string | boolean | string[] | Record<string, number>) =>
+  const set = (k: keyof FormState, v: string | boolean | string[] | Record<string, number> | Record<string, string>) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   /* ── Image upload helpers ──
@@ -205,6 +204,15 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
       ? Object.values(form.variant_stock).reduce((s, v) => s + v, 0)
       : form.in_stock ? (parseInt(form.stock_quantity) || 1) : 0;
 
+    // Gallery the shop will show (same fallback as the images field below).
+    const galleryImages = form.images.length ? form.images : [form.image];
+    // Drop photo links for removed options or deleted photos.
+    const variantImage = Object.fromEntries(
+      Object.entries(form.variant_image).filter(
+        ([size, url]) => form.sizes.includes(size) && galleryImages.includes(url),
+      ),
+    );
+
     const basePayload = {
       name:           form.name.trim(),
       price:          parseFloat(form.price),
@@ -217,32 +225,21 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
       images:         form.images.length ? form.images : [form.image],
     };
 
-    const payload = form.productType === "custom"
-      ? {
-          ...basePayload,
-          stock_quantity: 0,
-          in_stock: true,
-          colors: [],
-          sizes: [],
-          variant_stock: {},
-          variant_price: {},
-          display_order: parseInt(form.display_order) || 0,
-        }
-      : {
-          ...basePayload,
-          stock_quantity: computedStock,
-          colors:         form.colors,
-          sizes:          form.sizes,
-          variant_stock:  form.variant_stock,
-          variant_price:  form.variant_price,
-          featured:       form.featured,
-          show_on_homepage: form.show_on_homepage,
-          is_handmade:    form.is_handmade,
-          shipping_weight_grams: form.shipping_weight_grams.trim() ? parseInt(form.shipping_weight_grams) : null,
-        };
+    const payload = {
+      ...basePayload,
+      stock_quantity: computedStock,
+      colors:         form.colors,
+      sizes:          form.sizes,
+      variant_stock:  form.variant_stock,
+      variant_price:  form.variant_price,
+      variant_image:  variantImage,
+      featured:       form.featured,
+      show_on_homepage: form.show_on_homepage,
+      is_handmade:    form.is_handmade,
+      shipping_weight_grams: form.shipping_weight_grams.trim() ? parseInt(form.shipping_weight_grams) : null,
+    };
 
-    const endpoint = form.productType === "custom" ? "custom-products" : "products";
-    const url    = isEdit ? `/api/admin/${endpoint}/${product!.id}` : `/api/admin/${endpoint}`;
+    const url    = isEdit ? `/api/admin/products/${product!.id}` : "/api/admin/products";
     const method = isEdit ? "PATCH" : "POST";
     const res    = await fetch(url, {
       method,
@@ -260,11 +257,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
     // Point the source Featured Piece at the product just created, so the two
     // share one stock counter instead of drifting apart (migration 013). This
     // is what makes the flow a link rather than a duplicate.
-    //
-    // Custom products are excluded deliberately: they live in their own table,
-    // and featured_pieces.product_id is a foreign key into `products`, so
-    // linking one would be rejected by the database.
-    if (fromFeaturedPieceId && endpoint === "products" && json.id) {
+    if (fromFeaturedPieceId && json.id) {
       await fetch(`/api/admin/featured-pieces/${fromFeaturedPieceId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -285,7 +278,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
     set,
   }: {
     form: FormState;
-    set: (k: keyof FormState, v: string | boolean | string[] | Record<string, number>) => void;
+    set: (k: keyof FormState, v: string | boolean | string[] | Record<string, number> | Record<string, string>) => void;
   }) {
     const [colorInput, setColorInput] = useState("");
     const [sizeInput,  setSizeInput]  = useState("");
@@ -328,6 +321,9 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
       const vp = { ...form.variant_price };
       delete vp[s];
       set("variant_price", vp);
+      const vi = { ...form.variant_image };
+      delete vi[s];
+      set("variant_image", vi);
     }
 
     function setStock(color: string, size: string, qty: number) {
@@ -491,7 +487,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                 </tbody>
               </table>
             </div>
-            <p className="text-[10px] text-gray-400 mt-1.5">
+            <p className="text-xs text-gray-400 mt-1.5">
               Total stock: {Object.values(form.variant_stock).reduce((s, v) => s + v, 0)} units
             </p>
 
@@ -528,6 +524,55 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Per-size photo: the product page gallery slides to it when the
+                customer picks that size/option. Display only. */}
+            {hasSizes && (
+              <div className="mt-4">
+                <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-2">
+                  Photo per size <span className="normal-case text-gray-400 font-normal">(optional: the shop shows this photo when the option is picked)</span>
+                </p>
+                {form.images.length === 0 ? (
+                  <p className="text-xs text-gray-500">Add photos under &quot;Additional Images&quot; first, then pick one here.</p>
+                ) : (
+                  <div className="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                    {form.sizes.map((size, i) => {
+                      const chosen = form.variant_image[size];
+                      const pick = (url: string | null) => {
+                        const vi = { ...form.variant_image };
+                        if (url) vi[size] = url; else delete vi[size];
+                        set("variant_image", vi);
+                      };
+                      return (
+                        <div key={size} className={`flex flex-wrap items-center gap-2 px-3 py-2 ${i > 0 ? "border-t border-gray-100" : ""}`}>
+                          <span className="text-xs font-semibold text-gray-700 w-24 break-words">{size}</span>
+                          <button
+                            type="button"
+                            onClick={() => pick(null)}
+                            aria-pressed={!chosen}
+                            className={`h-11 px-2 rounded border text-xs ${!chosen ? "border-gray-800 bg-gray-800 text-white" : "border-gray-200 text-gray-500 hover:border-gray-400"}`}
+                          >
+                            None
+                          </button>
+                          {form.images.map((url, n) => (
+                            <button
+                              key={url}
+                              type="button"
+                              onClick={() => pick(url)}
+                              aria-pressed={chosen === url}
+                              aria-label={`Use photo ${n + 1} for ${size}`}
+                              className={`relative h-11 w-11 overflow-hidden rounded border-2 ${chosen === url ? "border-red-700" : "border-transparent hover:border-gray-300"}`}
+                            >
+                              <Image src={url} alt="" fill sizes="44px" className="object-cover" />
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -589,38 +634,6 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
         </div>
       )}
 
-      {/* Product Type Toggle */}
-      <div className="flex items-center gap-3 p-4 rounded-lg bg-gray-50 border border-gray-200">
-        <p className="text-sm font-medium text-gray-700">Product Type:</p>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => set("productType", "regular")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              form.productType === "regular"
-                ? "bg-gray-800 text-white"
-                : "bg-white text-gray-700 border border-gray-200 hover:border-gray-300"
-            }`}
-          >
-            New Product (Stock)
-          </button>
-          <button
-            type="button"
-            onClick={() => set("productType", "custom")}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-              form.productType === "custom"
-                ? "text-white"
-                : "bg-white text-gray-700 border border-gray-200 hover:border-gray-300"
-            }`}
-            style={{
-              backgroundColor: form.productType === "custom" ? "#8B2035" : "white"
-            }}
-          >
-            Custom Product (Beloved Piece)
-          </button>
-        </div>
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         {/* ── Left: main fields ── */}
@@ -663,27 +676,35 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
               />
             </div>
           </div>
-
-          {/* Shipping weight — Regular Products Only (drives weight-based
-              shipping cost at checkout; see lib/checkout/shipping.ts) */}
-          {form.productType === "regular" && (
-            <div>
-              <label className={labelCls}>Shipping weight (grams)</label>
-              <input
-                type="number"
-                value={form.shipping_weight_grams}
-                onChange={(e) => set("shipping_weight_grams", e.target.value)}
-                className={inputCls}
-                placeholder="e.g. 1200"
-                min={0}
-              />
-              <p className="text-xs text-gray-400 mt-1">
-                Billable weight in grams. Blankets are bulky and light, so carriers usually charge on
-                volumetric weight rather than actual weight. Enter whatever weight your carrier actually
-                bills for this item, not what the scales say.
-              </p>
-            </div>
+          {/* The shop prices a product with sizes/options by the selected
+              option's own price (ProductDetail, ProductCard, checkout
+              repricing), so a change to this field alone can look ignored. */}
+          {form.sizes.length > 0 && (
+            <p className="-mt-2 text-xs text-amber-700">
+              This product has sizes/options. The shop shows and charges each option&apos;s own
+              price from &quot;Price per size&quot; below. Options with a blank price use this price.
+              The shop opens on the first option.
+            </p>
           )}
+
+          {/* Shipping weight (drives weight-based shipping cost at
+              checkout; see lib/checkout/shipping.ts) */}
+          <div>
+            <label className={labelCls}>Shipping weight (grams)</label>
+            <input
+              type="number"
+              value={form.shipping_weight_grams}
+              onChange={(e) => set("shipping_weight_grams", e.target.value)}
+              className={inputCls}
+              placeholder="e.g. 1200"
+              min={0}
+            />
+            <p className="text-xs text-gray-400 mt-1">
+              Billable weight in grams. Blankets are bulky and light, so carriers usually charge on
+              volumetric weight rather than actual weight. Enter whatever weight your carrier actually
+              bills for this item, not what the scales say.
+            </p>
+          </div>
 
           {/* Category */}
           <div>
@@ -699,24 +720,8 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
             </select>
           </div>
 
-          {/* Display Order — Custom Products Only */}
-          {form.productType === "custom" && (
-            <div>
-              <label className={labelCls}>Display Order in Showcase</label>
-              <input
-                type="number"
-                value={form.display_order}
-                onChange={(e) => set("display_order", e.target.value)}
-                className={inputCls}
-                placeholder="0"
-                min={0}
-              />
-              <p className="text-xs text-gray-400 mt-1">Lower number = appears first in carousel</p>
-            </div>
-          )}
-
-          {/* ── Inventory — Regular Products Only ── */}
-          {form.productType === "regular" && <InventorySection form={form} set={set} />}
+          {/* ── Inventory ── */}
+          <InventorySection form={form} set={set} />
 
           {/* Description */}
           <div>
@@ -754,31 +759,18 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
             />
           </div>
 
-          {/* Toggles — Regular Products Only */}
-          {form.productType === "regular" && (
+          {/* Toggles */}
             <div className="space-y-3.5">
-              {/* Two separate switches that both sound like "featured", so each
-                  spells out where it actually shows. `featured` was labelled
-                  "Featured on homepage" before this — it never touched the
-                  homepage, it only sorts the /products listing, and leaving
-                  that label next to the real homepage toggle below would have
-                  made the pair unreadable. */}
-              <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={form.show_on_homepage}
-                  onChange={(e) => set("show_on_homepage", e.target.checked)}
-                  className="w-4 h-4 mt-0.5 rounded accent-red-700"
-                />
-                <span>
-                  <span className="text-sm text-gray-700 font-medium">Show on homepage</span>
-                  <span className="block text-xs text-gray-400 mt-0.5">
-                    Puts this product in the homepage hero, alongside any Featured Pieces
-                    that are switched on. There is no limit. The hero shows exactly what
-                    you tick here, so a handful reads best.
-                  </span>
-                </span>
-              </label>
+              {/* No "Show on homepage" box here any more (owner's decision,
+                  2026-12-04): the homepage "Featured pieces" section only shows
+                  Featured Pieces, and which products headline the homepage is
+                  picked in Admin → Homepage hero. The show_on_homepage value is
+                  still sent unchanged on save, so nothing in the database moves.
+                  `featured` below only sorts the /products listing. */}
+              <p className="text-xs text-gray-500">
+                To put this product at the top of the homepage, add it in{" "}
+                <a href="/admin/hero" className="underline hover:text-gray-700">Admin → Homepage hero</a>.
+              </p>
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -804,7 +796,6 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                 <span className="text-sm text-gray-700 font-medium">Handmade</span>
               </label>
             </div>
-          )}
         </div>
 
         {/* ── Right: images ── */}
@@ -828,29 +819,34 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                     <p className="text-xs text-gray-400">{uploadingMain ? "Uploading…" : "Click to upload"}</p>
                   </div>
                 )}
-                {/* Delete button — visible on hover when image is uploaded */}
+                {/* Remove + Change are ALWAYS visible: touch screens (phone,
+                    tablet) have no hover, so hover-only controls were
+                    unreachable there. Both are 44px touch targets. */}
                 {form.image && !uploadingMain && (
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); set("image", ""); if (fileRef.current) fileRef.current.value = ""; }}
-                    className="absolute top-2 right-2 w-7 h-7 rounded-full flex items-center justify-center opacity-0 group-hover/main:opacity-100 transition-opacity shadow-md"
-                    style={{ backgroundColor: "#8B2035" }}
-                    title="Remove image"
+                    className="absolute top-2 right-2 flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 text-sm font-semibold text-white shadow-md
+                               focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-burgundy"
+                    style={{ backgroundColor: "#8B2035", touchAction: "manipulation" }}
+                    aria-label="Remove main image"
                   >
-                    <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                    <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                     </svg>
+                    Remove
                   </button>
                 )}
-                {/* Change image button — visible on hover when image is uploaded */}
                 {form.image && !uploadingMain && (
                   <button
                     type="button"
                     onClick={(e) => { e.stopPropagation(); fileRef.current?.click(); }}
-                    className="absolute bottom-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-white opacity-0 group-hover/main:opacity-100 transition-opacity shadow-md whitespace-nowrap"
-                    style={{ backgroundColor: "rgba(26,8,16,0.75)" }}
+                    className="absolute bottom-2 left-1/2 -translate-x-1/2 flex h-11 items-center gap-1.5 px-4 rounded-full text-sm font-semibold text-white shadow-md whitespace-nowrap
+                               focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    style={{ backgroundColor: "rgba(26,8,16,0.8)", touchAction: "manipulation" }}
+                    aria-label="Change main image"
                   >
-                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                     </svg>
                     Change
@@ -871,7 +867,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
                       style={{ width: `${mainProgress}%`, backgroundColor: "#8B2035" }}
                     />
                   </div>
-                  <span className="text-white/60 text-[10px] tracking-widest uppercase">uploading</span>
+                  <span className="text-white/60 text-xs tracking-widest uppercase">uploading</span>
                 </div>
               )}
               </div>
@@ -914,7 +910,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
               <div className="mb-3 space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-500 tracking-wide uppercase">Uploading…</span>
-                  <span className="text-xs font-bold tabular-nums" style={{ color: "#8B2035" }}>{moreProgress}%</span>
+                  <span className="text-xs font-semibold tabular-nums" style={{ color: "#8B2035" }}>{moreProgress}%</span>
                 </div>
                 <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "#F5EDE0" }}>
                   <div
@@ -926,18 +922,31 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
             )}
             <div className="grid grid-cols-3 gap-2 mb-2">
               {form.images.map((img, i) => (
-                <div key={i} className="relative aspect-square rounded-lg overflow-hidden bg-gray-100 group">
-                  <Image src={img} alt="" fill sizes="(max-width: 768px) 33vw, 150px" className="object-cover" />
+                <div key={i} className="relative aspect-square rounded-lg overflow-hidden bg-gray-100">
+                  <Image src={img} alt={`Additional image ${i + 1}`} fill sizes="(max-width: 768px) 33vw, 150px" className="object-cover" />
+                  {/* Always visible (no hover on touch screens). The 44px
+                      button is a transparent hit area around a 32px circle. */}
                   <button
                     type="button"
                     onClick={() => removeImage(i)}
-                    className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/60 text-white text-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
-                  >×</button>
+                    aria-label={`Remove additional image ${i + 1}`}
+                    style={{ touchAction: "manipulation" }}
+                    className="group/rm absolute top-0 right-0 flex h-11 w-11 items-center justify-center focus:outline-none"
+                  >
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full text-white shadow-md
+                                     group-active/rm:scale-90 group-focus-visible/rm:ring-2 group-focus-visible/rm:ring-white transition-transform"
+                          style={{ backgroundColor: "#8B2035" }}>
+                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </span>
+                  </button>
                 </div>
               ))}
               <button
                 type="button"
                 onClick={() => !uploadingMore && moreRef.current?.click()}
+                aria-label="Add more images"
                 className="aspect-square rounded-lg border-2 border-dashed border-gray-200 bg-gray-50 hover:border-gray-300 text-gray-300 hover:text-gray-400 text-2xl flex items-center justify-center transition-colors disabled:opacity-50"
               >{uploadingMore ? "…" : "+"}</button>
             </div>
@@ -964,7 +973,7 @@ export default function AdminProductForm({ product, prefill, fromFeaturedPieceId
           className="px-6 py-2.5 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ backgroundColor: "#8B2035" }}
         >
-          {saving ? "Saving…" : isEdit ? "Save Changes" : form.productType === "custom" ? "Create Beloved Piece" : "Create Product"}
+          {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Product"}
         </button>
         <button
           type="button"

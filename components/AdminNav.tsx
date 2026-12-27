@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useNewSubscribers } from "@/components/admin/NewSubscribers";
 
 const links = [
   {
@@ -35,6 +36,36 @@ const links = [
     ),
   },
   {
+    href: "/admin/hero",
+    label: "Homepage hero",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3.75 21h16.5A1.5 1.5 0 0021.75 19.5V4.5A1.5 1.5 0 0020.25 3H3.75A1.5 1.5 0 002.25 4.5v15A1.5 1.5 0 003.75 21z" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/custom-orders",
+    label: "Custom orders",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M7.5 8.25h9m-9 3.75h5.25M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.184-4.183a1.14 1.14 0 01.778-.332 48.294 48.294 0 005.83-.498c1.585-.233 2.708-1.626 2.708-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0012 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018z" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/custom-pieces",
+    label: "Custom pieces",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763m3.42 3.42a6.776 6.776 0 00-3.42-3.42" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/categories",
     label: "Categories",
     icon: (
@@ -64,10 +95,32 @@ const links = [
       </svg>
     ),
   },
+  {
+    href: "/admin/subscribers",
+    label: "Subscribers",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/updates",
+    label: "Updates",
+    icon: (
+      <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+        <path strokeLinecap="round" strokeLinejoin="round"
+          d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+      </svg>
+    ),
+  },
 ];
 
-export default function AdminNav() {
+/** waitingCustomOrders: requests with no price yet, shown as a count. */
+export default function AdminNav({ waitingCustomOrders = 0, onNavigate }: { waitingCustomOrders?: number; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const newSubscribers = useNewSubscribers().shown.count;
   return (
     <nav className="flex-1 p-3 space-y-1">
       {links.map((link) => {
@@ -77,6 +130,7 @@ export default function AdminNav() {
           <Link
             key={link.href}
             href={link.href}
+            onClick={onNavigate}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
               active
                 ? "bg-white/15 text-white font-medium"
@@ -85,6 +139,18 @@ export default function AdminNav() {
           >
             {link.icon}
             {link.label}
+            {link.href === "/admin/custom-orders" && waitingCustomOrders > 0 && (
+              <span className="ml-auto min-w-5 rounded-full bg-[#F7D9C0] px-1.5 text-center text-xs font-semibold leading-5 text-[#4D1808]">
+                {waitingCustomOrders}
+                <span className="sr-only"> waiting</span>
+              </span>
+            )}
+            {link.href === "/admin/subscribers" && newSubscribers > 0 && (
+              <span className="ml-auto min-w-5 rounded-full bg-[#F7D9C0] px-1.5 text-center text-xs font-semibold leading-5 text-[#4D1808]">
+                {newSubscribers}
+                <span className="sr-only"> new</span>
+              </span>
+            )}
           </Link>
         );
       })}

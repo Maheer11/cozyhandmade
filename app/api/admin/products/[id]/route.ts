@@ -31,6 +31,7 @@ export async function PATCH(
     if (body.sizes         !== undefined) update.sizes          = body.sizes;
     if (body.variant_stock !== undefined) update.variant_stock  = body.variant_stock;
     if (body.variant_price !== undefined) update.variant_price  = body.variant_price;
+    if (body.variant_image !== undefined) update.variant_image  = body.variant_image;
     if (body.featured      !== undefined) update.featured       = body.featured;
     if (body.show_on_homepage !== undefined) update.show_on_homepage = !!body.show_on_homepage;
     if (body.is_handmade   !== undefined) update.is_handmade    = body.is_handmade;

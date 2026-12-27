@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
+import AnimatedCoziLogo from "@/components/brand/AnimatedCoziLogo";
+import { Elements } from "@stripe/react-stripe-js";
+import type { StripeElementsOptionsMode } from "@stripe/stripe-js";
+import { useAuth } from "@/lib/supabase/auth-context";
+import { orderAmounts, STRIPE_CHARGE_CURRENCY } from "@/lib/checkout/amounts";
 import { getStripePromise } from "@/lib/stripe/client";
 import { useCart, cartLineKey } from "@/components/CartContext";
 import { useCurrency } from "@/lib/currency/CurrencyContext";
@@ -10,112 +14,52 @@ import { socialLinks, whatsappLink } from "@/lib/social-links";
 import InstagramIcon from "@/components/icons/InstagramIcon";
 import WhatsAppIcon from "@/components/icons/WhatsAppIcon";
 import type { } from "@/lib/products";
-import type { CheckoutPricing, CurrencyCode } from "@/lib/currency/types";
 import { formatCurrency } from "@/lib/currency/pricingUtils";
 import { CURRENCIES } from "@/lib/currency/constants";
 import { calculateShipping, isDublinPickupEligible, type ShippingItemInput, type ShippingZone } from "@/lib/checkout/shipping";
+import { COUNTRY_OPTIONS, validateShip, type ShipInfo } from "@/lib/checkout/address";
+import { Field, IcoWarning, SelectField } from "@/components/checkout/fields";
+import StripeCardForm, {
+  IcoArrow,
+  IcoShield,
+  STRIPE_APPEARANCE,
+  type IntentResult,
+  type OrderConfirmationSummary,
+} from "@/components/checkout/StripeCardForm";
 
 /* ─── Types ─────────────────────────────────────────────── */
 // "refunded" — the item sold out mid-checkout; the webhook already
 // refunded automatically and no order was (or ever will be) created. A
 // distinct step from "confirmation", which always implies a real order.
 type Step          = "shipping" | "payment" | "confirmation" | "refunded";
-type ShipInfo = {
-  firstName: string; lastName: string; email: string; phone: string;
-  address: string; city: string; postcode: string; country: string; state: string;
-};
 
-// DB-verified order summary — returned by /api/payments/stripe/status once
-// the webhook has actually created the order. The confirmation screen reads
-// ONLY from this, never from a client-side recomputed value — see the
-// "Total Paid" bug this replaces.
-interface OrderConfirmationSummary {
-  totalAmountEUR: number | null;
-  chargedAmount: number;
-  currency: CurrencyCode;
-  paymentChannel: string;
+// Totals as shown on the page. All EUR; approxTotal is the customer's
+// selected currency, display only, or null when that currency is EUR.
+interface DisplayTotals {
+  formattedSubtotal: string;
+  formattedShipping: string;
+  formattedTotal: string;
+  approxTotal: string | null;
+  isFreeShipping: boolean;
 }
 
-const STEPS = [
-  { key: "shipping" as Step, label: "Shipping", n: 1 },
-  { key: "payment"  as Step, label: "Payment",  n: 2 },
-  { key: "confirmation" as Step, label: "Confirm", n: 3 },
-];
+// Response of POST /api/checkout/intent.
+interface IntentResponse {
+  client_secret?: string;
+  payment_intent_id?: string;
+  error?: string;
+  code?: string;
+  quote?: { subtotal_eur: number; shipping_eur: number; total_eur: number; total_cents: number };
+}
+
+function formatEUR(amount: number): string {
+  return formatCurrency(amount, CURRENCIES.EUR);
+}
+
 
 // Single checkout accent. Previously this alternated with a green for the
 // Nigerian (bank-transfer) checkout mode, which no longer exists.
 const ACCENT = "#8B2035";
-
-/* ─────────────────────────────────────────────────────────
-   STRIPE ELEMENTS APPEARANCE
-
-   Without this, <Elements> renders PaymentElement in Stripe's stock theme —
-   a different font, different input height and different spacing from every
-   other field on this page. On a narrow screen that mismatch is what reads
-   as a "misaligned" payment box, because the card input genuinely doesn't
-   line up with the address inputs above it.
-
-   fontSizeBase is deliberately 16px and must NOT be reduced. iOS Safari
-   auto-zooms the viewport whenever a focused input renders below 16px, and
-   that zoom is what makes a mobile checkout feel broken — the page jumps,
-   the layout shifts sideways, and pinch-to-zoom is left in a strange state.
-   Shrink the surrounding copy instead; this one value has to stay.
-───────────────────────────────────────────────────────── */
-const STRIPE_APPEARANCE = {
-  theme: "stripe" as const,
-  variables: {
-    // Matches --font-body / --font-inter from globals.css so the card field
-    // is set in the same typeface as the rest of the form.
-    fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-    fontSizeBase: "16px",
-    colorPrimary: ACCENT,
-    colorText: "#3D2B1F",
-    colorTextSecondary: "#8A7968",
-    colorDanger: "#B91C1C",
-    borderRadius: "12px",
-    spacingUnit: "4px",
-  },
-  rules: {
-    ".Input": {
-      // Height and padding chosen to match the site's own inputs, so the
-      // card field sits flush with the address fields rather than a few
-      // pixels taller or shorter.
-      padding: "12px 14px",
-      border: "1px solid #E4D8C8",
-      boxShadow: "none",
-    },
-    ".Input:focus": {
-      border: `1px solid ${ACCENT}`,
-      boxShadow: "none",
-      outline: "none",
-    },
-    ".Label": {
-      fontSize: "12px",
-      fontWeight: "500",
-      color: "#8A7968",
-      marginBottom: "6px",
-    },
-    ".Tab, .Block": {
-      border: "1px solid #E4D8C8",
-      boxShadow: "none",
-    },
-    ".Tab--selected": {
-      border: `1px solid ${ACCENT}`,
-      color: ACCENT,
-    },
-  },
-};
-
-const COUNTRY_OPTIONS = [
-  { value: "GB", label: "United Kingdom" },
-  { value: "IE", label: "Ireland" },
-  { value: "US", label: "United States" },
-  { value: "CA", label: "Canada" },
-  { value: "AU", label: "Australia" },
-  { value: "DE", label: "Germany" },
-  { value: "FR", label: "France" },
-  { value: "Other", label: "Other" },
-];
 
 /* ═════════════════════════════════════════════════════════
    TERMS & CONDITIONS MODAL
@@ -129,13 +73,13 @@ function TermsModal({ onClose }: { onClose: () => void }) {
 
       {/* Sheet */}
       <div className="relative w-full sm:max-w-lg max-h-[90vh] flex flex-col
-                      bg-white sm:rounded-2xl rounded-t-2xl shadow-2xl overflow-hidden">
+                      bg-white sm:rounded-card rounded-t-2xl shadow-2xl overflow-hidden">
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 shrink-0"
              style={{ backgroundColor: "#8B2035" }}>
           <div>
-            <p className="text-[9px] uppercase tracking-[0.25em] text-white/60 font-system">Cozi Handmade</p>
+            <p className="text-xs uppercase tracking-[0.25em] text-white/60 font-body">Cozi Handmade</p>
             <h2 className="font-heading italic text-white text-lg font-400 leading-tight">
               Terms & Conditions
             </h2>
@@ -151,9 +95,9 @@ function TermsModal({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Scrollable body */}
-        <div className="overflow-y-auto flex-1 px-5 py-5 text-xs text-stone-700 leading-relaxed space-y-4 font-system">
+        <div className="overflow-y-auto flex-1 px-5 py-5 text-xs text-brown leading-relaxed space-y-4 font-body">
 
-          <p className="text-[10px] text-stone-400 uppercase tracking-widest">
+          <p className="text-xs text-stone uppercase tracking-widest">
             Last updated: {new Date().toLocaleDateString("en-GB", { month: "long", year: "numeric" })}
           </p>
 
@@ -168,7 +112,7 @@ function TermsModal({ onClose }: { onClose: () => void }) {
             },
             {
               title: "3. Pricing & Payment",
-              body: `Prices are displayed in your selected currency and are subject to change without notice. All payments are processed by card via Stripe in your selected currency. All transactions are encrypted. We reserve the right to cancel any order if payment cannot be verified.`,
+              body: `Prices are subject to change without notice. All payments are processed by card via Stripe and charged in euro (EUR); any amount shown in another currency is an estimate for convenience, and your bank's exchange rate applies. All transactions are encrypted. We reserve the right to cancel any order if payment cannot be verified.`,
             },
             {
               title: "4. Shipping & Delivery",
@@ -204,16 +148,16 @@ function TermsModal({ onClose }: { onClose: () => void }) {
             },
           ].map(({ title, body }) => (
             <div key={title}>
-              <p className="font-semibold text-stone-900 mb-1" style={{ color: "#4A1020" }}>{title}</p>
+              <p className="font-semibold text-brown mb-1" style={{ color: "#4D1808" }}>{title}</p>
               <p>{body}</p>
             </div>
           ))}
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-4 shrink-0 border-t border-stone-100">
+        <div className="px-5 py-4 shrink-0 border-t border-line">
           <button onClick={onClose}
-            className="w-full py-3 rounded-xl text-sm font-semibold text-white tracking-wide
+            className="w-full py-3 rounded-tile text-sm font-semibold text-white tracking-wide
                        transition-all duration-200 hover:opacity-90"
             style={{ backgroundColor: "#8B2035" }}>
             Close
@@ -234,13 +178,29 @@ function TermsCheckbox({
 }) {
   return (
     <label className="flex items-start gap-3 cursor-pointer select-none group mt-5">
-      {/* Custom checkbox */}
+      {/* A real checkbox, visually hidden but focusable, so the control is
+          keyboard-operable and exposes its checked state to assistive tech.
+          It must also be the FIRST labelable descendant of the label: <button>
+          is labelable too, so with only the Terms button inside, the label
+          forwarded every click to it and popped the modal whenever someone
+          ticked the box. Clicking the Terms button itself still doesn't toggle
+          this — interactive content is exempt from label activation. */}
+      <input
+        type="checkbox"
+        checked={accepted}
+        onChange={(e) => onChange(e.target.checked)}
+        className="sr-only peer"
+      />
+      {/* Custom checkbox visual — driven by `accepted`, with no click handler of
+          its own: the wrapping label already toggles the input, and a second
+          handler here would toggle twice and cancel out. */}
       <span
-        onClick={() => onChange(!accepted)}
+        aria-hidden="true"
         className="mt-0.5 w-5 h-5 shrink-0 rounded border-2 flex items-center justify-center
-                   transition-all duration-200"
+                   transition-all duration-200
+                   peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-[#8B2035]"
         style={{
-          borderColor: accepted ? "#8B2035" : "#D1C4B8",
+          borderColor: accepted ? "#8B2035" : "#E2DCD3",
           backgroundColor: accepted ? "#8B2035" : "white",
         }}>
         {accepted && (
@@ -249,7 +209,7 @@ function TermsCheckbox({
           </svg>
         )}
       </span>
-      <span className="text-xs leading-relaxed" style={{ color: "#4A1020" }}>
+      <span className="text-xs leading-relaxed" style={{ color: "#4D1808" }}>
         I have read and agree to the{" "}
         <button
           type="button"
@@ -266,13 +226,6 @@ function TermsCheckbox({
 }
 
 /* ─── Shared icon primitives ────────────────────────────── */
-function IcoShield() {
-  return (
-    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    </svg>
-  );
-}
 function IcoBadge() {
   return (
     <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -301,27 +254,12 @@ function IcoCheck() {
     </svg>
   );
 }
-function IcoArrow() {
-  return (
-    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-    </svg>
-  );
-}
-function IcoWarning() {
-  return (
-    <svg className="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-      <path strokeLinecap="round" strokeLinejoin="round"
-            d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
-    </svg>
-  );
-}
 
 /* ─── Logo marks ─────────────────────────────────────────── */
 function LogoVisa() {
   return (
     <svg viewBox="0 0 54 20" className="h-3.5 w-auto">
-      <text x="1" y="15" fontStyle="italic" fontWeight="800" fontSize="15" fill="#1A1F71">VISA</text>
+      <text x="1" y="15" fontFamily="Arial, Helvetica, sans-serif" fontStyle="italic" fontWeight="bold" fontSize="15" fill="#1A1F71">VISA</text>
     </svg>
   );
 }
@@ -343,66 +281,11 @@ function LogoStripe() {
 }
 function LogoBadge({ children }: { children: React.ReactNode }) {
   return (
-    <div className="px-3 py-1.5 bg-white rounded-lg border border-stone-200 shadow-sm h-8 flex items-center justify-center">
+    <div className="px-3 py-1.5 bg-white rounded-lg border border-line shadow-sm h-8 flex items-center justify-center">
       {children}
     </div>
   );
 }
-
-/* ─────────────────────────────────────────────────────────
-   STEP BAR
-───────────────────────────────────────────────────────── */
-function StepBar({ current }: { current: Step }) {
-  const idx   = STEPS.findIndex((s) => s.key === current);
-  const color = ACCENT;
-  return (
-    <ol className="flex items-center justify-center gap-0 mb-8">
-      {STEPS.map((s, i) => {
-        const done   = i < idx;
-        const active = s.key === current;
-        return (
-          <li key={s.key} className="flex items-center">
-            <div className="flex flex-col items-center gap-1">
-              <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold transition-all duration-300"
-                   style={{ backgroundColor: done ? "#C9A96E" : active ? color : "#E8E0D5",
-                            color: done || active ? "#FFF8F0" : "#9B8B7A" }}>
-                {done
-                  ? <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                  : s.n}
-              </div>
-              <span className="text-[10px] font-medium"
-                    style={{ color: active ? color : "#9B8B7A" }}>{s.label}</span>
-            </div>
-            {i < STEPS.length - 1 && (
-              <div className="w-14 sm:w-20 h-px mx-2 mb-5 transition-colors duration-300"
-                   style={{ backgroundColor: done ? "#C9A96E" : "rgba(155,139,122,0.25)" }} />
-            )}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/* ─────────────────────────────────────────────────────────
-   FORM FIELDS
-   Shared warm-neutral border/surface + a single umber (#792F00) focus
-   treatment across every field in checkout — border colour change plus a
-   soft matching ring, not a competing browser-default outline on top.
-───────────────────────────────────────────────────────── */
-// text-base (16px) on mobile is NOT a style choice — iOS Safari auto-zooms
-// the viewport whenever a focused input renders below 16px, which shifts the
-// page sideways mid-typing and leaves the user scrolled off-target. That
-// zoom is the single biggest cause of a mobile checkout feeling broken.
-// sm:text-sm restores the smaller size from tablet up, where no browser
-// zooms and the tighter type looks better.
-const FIELD_BASE =
-  "w-full h-12 px-4 rounded-xl bg-[#FAF6F0] text-deep-brown text-base sm:text-sm font-system " +
-  "placeholder:text-[#9C8570]/70 focus:outline-none transition-colors duration-150 " +
-  "disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-[#F0EBE3]";
-const FIELD_OK = "border border-[#E4D8C8] focus:border-[#792F00] focus:ring-2 focus:ring-[#792F00]/20";
 
 // Section shell for the checkout steps.
 //
@@ -417,214 +300,7 @@ const FIELD_OK = "border border-[#E4D8C8] focus:border-[#792F00] focus:ring-2 fo
 // From sm: up the panel returns, where there's width to spare and the card
 // edge helps separate the form from the sidebar.
 const SECTION_SHELL =
-  "px-0 py-1 sm:bg-white sm:rounded-2xl sm:border sm:border-cream-darker sm:shadow-sm sm:p-6";
-const FIELD_ERROR = "border-2 border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-200";
-
-function FieldError({ id, message }: { id: string; message?: string }) {
-  if (!message) return null;
-  return (
-    <p id={id} className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-system">
-      <IcoWarning />
-      {message}
-    </p>
-  );
-}
-
-function Field({
-  id, label, type = "text", inputMode, autoComplete, placeholder, value, onChange, onBlur,
-  error, span2 = false,
-}: {
-  id: string; label: string; type?: string;
-  inputMode?: "text" | "email" | "tel" | "numeric" | "search" | "url" | "none" | "decimal";
-  autoComplete?: string;
-  placeholder: string;
-  value: string; onChange: (v: string) => void; onBlur?: () => void;
-  error?: string; span2?: boolean;
-}) {
-  const errorId = `${id}-error`;
-  return (
-    <div className={span2 ? "sm:col-span-2" : ""}>
-      <label htmlFor={id} className="block text-xs font-medium text-brown/80 uppercase tracking-wide mb-1.5 font-system">
-        {label}
-      </label>
-      <input
-        id={id} type={type} inputMode={inputMode} autoComplete={autoComplete}
-        placeholder={placeholder} value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
-        aria-invalid={!!error}
-        aria-describedby={error ? errorId : undefined}
-        className={`${FIELD_BASE} ${error ? FIELD_ERROR : FIELD_OK}`}
-      />
-      <FieldError id={errorId} message={error} />
-    </div>
-  );
-}
-
-interface SelectOption { value: string; label: string; }
-
-// Fully custom listbox — NOT a native <select>. Native <select> option
-// popups render as an unstyleable OS/browser list in every browser (a real
-// CSS platform limitation, not something fixable with classNames on the
-// <select> itself), which is exactly what looked out of place against the
-// rest of this hand-styled checkout form. This renders its own dropdown
-// panel so both the closed trigger AND the open option list match the
-// site's design — at the cost of implementing keyboard nav / a11y
-// ourselves instead of getting it for free from the browser.
-function SelectField({ id, label, value, onChange, onBlur, error, options, placeholder, span2 = false }: {
-  id: string; label: string; value: string; onChange: (v: string) => void; onBlur?: () => void;
-  error?: string; options: SelectOption[]; placeholder?: string; span2?: boolean;
-}) {
-  const errorId = `${id}-error`;
-  const [open, setOpen] = useState(false);
-  const [highlighted, setHighlighted] = useState(0);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const typeaheadRef = useRef("");
-  const typeaheadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const selectedIndex = options.findIndex((o) => o.value === value);
-  const selectedLabel = selectedIndex >= 0 ? options[selectedIndex].label : "";
-
-  // Close on outside click/tap, same as any native dropdown would.
-  useEffect(() => {
-    if (!open) return;
-    function handlePointerDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-        onBlur?.();
-      }
-    }
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [open, onBlur]);
-
-  // Keep the highlighted option scrolled into view as it changes via keyboard.
-  useEffect(() => {
-    if (!open) return;
-    const el = listRef.current?.children[highlighted] as HTMLElement | undefined;
-    el?.scrollIntoView({ block: "nearest" });
-  }, [open, highlighted]);
-
-  function openList() {
-    setHighlighted(selectedIndex >= 0 ? selectedIndex : 0);
-    setOpen(true);
-  }
-
-  function selectIndex(i: number) {
-    const opt = options[i];
-    if (!opt) return;
-    onChange(opt.value);
-    setOpen(false);
-    onBlur?.();
-  }
-
-  function handleTriggerKeyDown(e: React.KeyboardEvent) {
-    if (!open) {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        openList();
-      }
-      return;
-    }
-    switch (e.key) {
-      case "ArrowDown":
-        e.preventDefault();
-        setHighlighted((h) => Math.min(h + 1, options.length - 1));
-        break;
-      case "ArrowUp":
-        e.preventDefault();
-        setHighlighted((h) => Math.max(h - 1, 0));
-        break;
-      case "Home":
-        e.preventDefault();
-        setHighlighted(0);
-        break;
-      case "End":
-        e.preventDefault();
-        setHighlighted(options.length - 1);
-        break;
-      case "Enter":
-        e.preventDefault();
-        selectIndex(highlighted);
-        break;
-      case "Escape":
-        e.preventDefault();
-        setOpen(false);
-        break;
-      case "Tab":
-        setOpen(false);
-        break;
-      default:
-        // Typeahead: typing letters jumps to the first matching option,
-        // same behaviour a native <select> gives you for free.
-        if (e.key.length === 1 && /[a-z0-9]/i.test(e.key)) {
-          if (typeaheadTimerRef.current) clearTimeout(typeaheadTimerRef.current);
-          typeaheadRef.current += e.key.toLowerCase();
-          const match = options.findIndex((o) => o.label.toLowerCase().startsWith(typeaheadRef.current));
-          if (match >= 0) setHighlighted(match);
-          typeaheadTimerRef.current = setTimeout(() => { typeaheadRef.current = ""; }, 600);
-        }
-    }
-  }
-
-  return (
-    <div className={span2 ? "sm:col-span-2" : ""} ref={containerRef}>
-      <label id={`${id}-label`} htmlFor={id} className="block text-xs font-medium text-brown/80 uppercase tracking-wide mb-1.5 font-system">
-        {label}
-      </label>
-      <div className="relative">
-        <button
-          type="button" id={id}
-          onClick={() => (open ? setOpen(false) : openList())}
-          onKeyDown={handleTriggerKeyDown}
-          role="combobox" aria-haspopup="listbox" aria-expanded={open}
-          aria-labelledby={`${id}-label`} aria-controls={`${id}-listbox`}
-          aria-invalid={!!error}
-          aria-describedby={error ? errorId : undefined}
-          className={`${FIELD_BASE} flex items-center justify-between text-left pr-10 cursor-pointer ${error ? FIELD_ERROR : FIELD_OK}`}>
-          <span className={selectedLabel ? "" : "text-[#9C8570]/70"}>
-            {selectedLabel || placeholder || "Select…"}
-          </span>
-        </button>
-        <svg
-          className={`pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[#9C8570] transition-transform duration-150 ${open ? "rotate-180" : ""}`}
-          fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-          aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-        </svg>
-
-        {open && (
-          <ul
-            ref={listRef} id={`${id}-listbox`} role="listbox" aria-labelledby={`${id}-label`}
-            tabIndex={-1}
-            className="absolute z-20 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border border-[#E4D8C8]
-                       bg-white shadow-lg py-1 font-system text-sm">
-            {options.map((opt, i) => (
-              <li
-                key={opt.value}
-                role="option"
-                aria-selected={opt.value === value}
-                onMouseEnter={() => setHighlighted(i)}
-                onMouseDown={(e) => { e.preventDefault(); selectIndex(i); }}
-                className={`px-4 py-2.5 cursor-pointer flex items-center justify-between
-                            ${i === highlighted ? "bg-[#FAF6F0]" : ""}
-                            ${opt.value === value ? "text-[#792F00] font-semibold" : "text-deep-brown"}`}>
-                {opt.label}
-                {opt.value === value && (
-                  <svg className="w-3.5 h-3.5 text-[#792F00]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      <FieldError id={errorId} message={error} />
-    </div>
-  );
-}
+  "px-0 py-1 sm:bg-white sm:rounded-card sm:border sm:border-peach sm:shadow-sm sm:p-6";
 
 /* ─────────────────────────────────────────────────────────
    TRUST BADGES
@@ -637,18 +313,18 @@ function TrustBadges() {
     { ico: <IcoReturn />, label: "Easy Returns",    sub: "30-day guarantee",                          green: false },
   ];
   return (
+    // Peach trust tiles, same as the cart's (DESIGN.md §4). `green` only picks
+    // the icon tint now; all text is brown for one consistent, AA-safe look.
     <div className="grid grid-cols-2 gap-2 mt-4">
       {badges.map((b) => (
-        <div key={b.label}
-             className={`flex items-start gap-2.5 rounded-lg border-0 sm:border p-3
-                         `}>
-          <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0
-                           ${b.green ? "bg-emerald-100 text-emerald-600" : "bg-stone-100 text-stone-500"}`}>
+        <div key={b.label} className="flex items-start gap-2.5 rounded-tile bg-peach p-3">
+          <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 bg-cream
+                           ${b.green ? "text-success" : "text-burgundy"}`}>
             {b.ico}
           </div>
           <div className="min-w-0">
-            <p className={`text-[11px] font-semibold leading-tight ${b.green ? "text-emerald-900" : "text-stone-800"}`}>{b.label}</p>
-            <p className={`text-[10px] leading-tight mt-0.5 ${b.green ? "text-emerald-600" : "text-stone-500"}`}>{b.sub}</p>
+            <p className="text-xs font-semibold leading-tight text-brown">{b.label}</p>
+            <p className="text-xs leading-tight mt-0.5 text-brown">{b.sub}</p>
           </div>
         </div>
       ))}
@@ -661,8 +337,8 @@ function TrustBadges() {
 ───────────────────────────────────────────────────────── */
 function PaymentLogos() {
   return (
-    <div className="pt-4 border-t border-stone-100 mt-4">
-      <p className="text-[10px] text-stone-400 uppercase tracking-[0.15em] font-medium mb-3 text-center">
+    <div className="pt-4 border-t border-line mt-4">
+      <p className="text-xs text-stone uppercase tracking-[0.15em] font-medium mb-3 text-center">
         We accept
       </p>
       <div className="flex items-center justify-center gap-2 flex-wrap">
@@ -677,34 +353,33 @@ function PaymentLogos() {
 /* ─────────────────────────────────────────────────────────
    ORDER SUMMARY — receipt-style, printable
 ───────────────────────────────────────────────────────── */
-function OrderSummary({ items, pricing, orderRef, estimatedDays, customsApplies }: {
+function OrderSummary({ items, totals, orderRef, estimatedDays, customsApplies }: {
   items: ReturnType<typeof useCart>["items"];
-  pricing: CheckoutPricing;
+  totals: DisplayTotals;
   orderRef: string;
   estimatedDays: string;
   customsApplies: boolean;
 }) {
-  const { formatAmount } = useCurrency();
 
   return (
-    <div className="space-y-3 font-system">
+    <div className="space-y-3 font-body">
 
       <div id="order-receipt-wrapper">
         {/* Clean card — one soft border, no shadow, no receipt motifs */}
-        <div className="bg-white rounded-2xl border border-[#E4D8C8] p-5">
+        <div className="bg-white rounded-card border border-[#E2DCD3] p-5">
 
           <div className="flex items-center justify-between mb-4">
             <div>
               {/* Always "Order Summary" here — this component never renders
                   after payment is confirmed (that's ConfirmationScreen), so
                   it must never claim to be a receipt for money not yet taken. */}
-              <h2 className="font-heading text-lg text-deep-brown leading-tight">Order Summary</h2>
-              <p className="text-[11px] text-taupe-dark mt-0.5">#{orderRef}</p>
+              <h2 className="font-heading text-lg text-brown leading-tight">Order Summary</h2>
+              <p className="text-xs text-stone mt-0.5">#{orderRef}</p>
             </div>
             <button
               onClick={() => window.print()}
-              className="print:hidden shrink-0 w-8 h-8 rounded-full border border-[#E4D8C8] flex items-center
-                         justify-center text-[#792F00] hover:bg-[#FAF6F0] transition-colors duration-150"
+              className="print:hidden shrink-0 w-8 h-8 rounded-full border border-[#E2DCD3] flex items-center
+                         justify-center text-[#8B2035] hover:bg-white transition-colors duration-150"
               aria-label="Print order summary">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round"
@@ -718,55 +393,61 @@ function OrderSummary({ items, pricing, orderRef, estimatedDays, customsApplies 
             {items.map((item) => (
               <div key={cartLineKey(item)} className="flex items-center gap-3">
                 {/* Thumbnail — falls back to a plain tinted square if no image */}
-                <div className="w-12 h-12 rounded-lg bg-[#FAF6F0] border border-[#E4D8C8] shrink-0 overflow-hidden">
+                <div className="w-12 h-12 rounded-lg bg-white border border-[#E2DCD3] shrink-0 overflow-hidden">
                   {item.image && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={item.image} alt="" className="w-full h-full object-cover" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-deep-brown leading-snug truncate">{item.name}</p>
-                  <p className="text-xs text-taupe-dark mt-0.5 tabular-nums">
-                    Qty {item.quantity} · {formatAmount(item.price)} each
+                  <p className="text-sm font-medium text-brown leading-snug truncate">{item.name}</p>
+                  <p className="text-xs text-stone mt-0.5 tabular-nums">
+                    Qty {item.quantity} · {formatEUR(item.price)} each
                   </p>
                 </div>
-                <p className="text-sm font-semibold text-deep-brown tabular-nums shrink-0">
-                  {formatAmount(item.price * item.quantity)}
+                <p className="text-sm font-semibold text-brown tabular-nums shrink-0">
+                  {formatEUR(item.price * item.quantity)}
                 </p>
               </div>
             ))}
           </div>
 
-          <div className="border-t border-[#E4D8C8] my-4" />
+          <div className="border-t border-[#E2DCD3] my-4" />
 
           {/* Subtotals — small uppercase labels, larger values */}
           <div className="space-y-2 mb-4">
             <div className="flex justify-between items-baseline">
-              <span className="text-[10px] uppercase tracking-wide text-taupe-dark">Subtotal</span>
-              <span className="text-sm text-deep-brown tabular-nums">{pricing.formattedSubtotal}</span>
+              <span className="text-xs uppercase tracking-wide text-stone">Subtotal</span>
+              <span className="text-sm text-brown tabular-nums">{totals.formattedSubtotal}</span>
             </div>
             <div className="flex justify-between items-baseline">
-              <span className="text-[10px] uppercase tracking-wide text-taupe-dark">Shipping</span>
-              <span className="text-sm text-deep-brown tabular-nums">{pricing.formattedShipping}</span>
+              <span className="text-xs uppercase tracking-wide text-stone">Shipping</span>
+              <span className="text-sm text-brown tabular-nums">{totals.formattedShipping}</span>
             </div>
           </div>
 
           {/* Total — visually heaviest block, separated */}
-          <div className="flex items-center justify-between px-4 py-3 rounded-xl" style={{ backgroundColor: "#792F00" }}>
+          <div className="flex items-center justify-between px-4 py-3 rounded-tile" style={{ backgroundColor: "#4D1808" }}>
             <span className="text-xs font-semibold tracking-wide text-white uppercase">Total</span>
-            <span className="text-lg font-bold text-white tabular-nums">{pricing.formattedTotal}</span>
+            <span className="text-lg font-semibold text-white tabular-nums">{totals.formattedTotal}</span>
           </div>
 
-          <p className="text-[10px] text-center mt-3 text-taupe-dark">
-            {`Processed via Stripe · PCI-DSS Level 1 · ${pricing.currency}`}
+          {totals.approxTotal && (
+            <p className="text-xs text-center mt-2 text-stone tabular-nums">
+              {totals.approxTotal} in your currency · you&apos;ll be charged in euro
+            </p>
+          )}
+
+          <p className="text-xs text-center mt-3 text-stone">
+            Processed via Stripe · PCI-DSS Level 1 · EUR
           </p>
 
-          <p className="text-[10px] text-center mt-1.5 text-taupe-dark">
+          <p className="text-xs text-center mt-1.5 text-stone">
             Estimated delivery: <strong>{estimatedDays}</strong>
           </p>
 
           {customsApplies && (
-            <p className="mt-3 text-[10px] leading-relaxed text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+            <p className="mt-3 text-xs leading-relaxed text-orange bg-peach border border-peach rounded-lg px-3 py-2">
               Customers outside the EU may be charged import duties or taxes on delivery.
               These are set by your country and are not included in this price.
             </p>
@@ -775,7 +456,7 @@ function OrderSummary({ items, pricing, orderRef, estimatedDays, customsApplies 
       </div>
 
       {/* Trust badges + payment logos */}
-      <div className="print:hidden bg-white rounded-2xl border border-[#E4D8C8] p-4">
+      <div className="print:hidden bg-white rounded-card border border-[#E2DCD3] p-4">
         <TrustBadges />
         <PaymentLogos />
       </div>
@@ -783,33 +464,20 @@ function OrderSummary({ items, pricing, orderRef, estimatedDays, customsApplies 
   );
 }
 
+/* Numbered section heading: 1 Contact · 2 Address · 3 Delivery · 4 Payment.
+   Delivery follows Address because pickup eligibility and the delivery
+   estimate both depend on the address typed above it. */
+function StepHeading({ n, title }: { n: number; title: string }) {
+  return (
+    <h2 className="type-h2 mb-4 mt-8 text-brown first:mt-0">
+      <span className="text-burgundy">{n}.</span> {title}
+    </h2>
+  );
+}
+
 /* ═════════════════════════════════════════════════════════
    SHIPPING STEP
 ═════════════════════════════════════════════════════════ */
-/* Pure validation — used by both the desktop "Continue" button (inside
-   ShippingStep) and the mobile sticky-bar one (in CheckoutPage), so both
-   trigger points agree on what counts as a complete, submittable address. */
-type ShipErrors = Partial<Record<keyof ShipInfo, string>>;
-
-function validateShip(ship: ShipInfo): ShipErrors {
-  const errors: ShipErrors = {};
-
-  if (!ship.firstName.trim()) errors.firstName = "First name is required.";
-  if (!ship.lastName.trim())  errors.lastName  = "Last name is required.";
-  if (!ship.email.trim()) {
-    errors.email = "Email address is required.";
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ship.email.trim())) {
-    errors.email = "Enter a valid email address.";
-  }
-  if (!ship.phone.trim()) errors.phone = "Phone number is required.";
-  if (!ship.address.trim()) errors.address = "Street address is required.";
-  if (!ship.city.trim()) errors.city = "City / town is required.";
-
-  if (!ship.postcode.trim()) errors.postcode = "Postcode / ZIP is required.";
-  if (!ship.country) errors.country = "Select your country.";
-
-  return errors;
-}
 
 function ShippingStep({
   ship, setShip, fieldError, onFieldBlur, onNext, estimatedDays, customsApplies,
@@ -828,7 +496,7 @@ function ShippingStep({
 }) {
   return (
     <div className={SECTION_SHELL}>
-      <h2 className="font-heading font-600 text-deep-brown text-xl mb-5">Shipping Information</h2>
+      <StepHeading n={1} title="Contact" />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field id="fn" label="First Name" placeholder="e.g. Jane"
                autoComplete="given-name"
@@ -842,10 +510,14 @@ function ShippingStep({
                placeholder="e.g. jane@example.com"
                value={ship.email} onChange={(v) => setShip({ ...ship, email: v })}
                onBlur={() => onFieldBlur("email")} error={fieldError("email")} span2 />
-        <Field id="ph" label="Phone" type="tel" inputMode="tel" autoComplete="tel"
+        <Field id="ph" label="Phone (for delivery updates)" type="tel" inputMode="tel" autoComplete="tel"
                placeholder="e.g. +44 7700 000000"
                value={ship.phone} onChange={(v) => setShip({ ...ship, phone: v })}
                onBlur={() => onFieldBlur("phone")} error={fieldError("phone")} span2 />
+      </div>
+
+      <StepHeading n={2} title="Address" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Field id="addr" label="Street Address" autoComplete="address-line1"
                placeholder="e.g. 12 Willow Lane"
                value={ship.address} onChange={(v) => setShip({ ...ship, address: v })}
@@ -863,35 +535,40 @@ function ShippingStep({
                      options={COUNTRY_OPTIONS} span2 />
       </div>
 
+      <StepHeading n={3} title="Delivery" />
       {pickupEligible && (
-        <div className="mt-4 rounded-xl border-0 sm:border sm:border-emerald-100 bg-emerald-50/70 p-3">
-          <p className="text-xs font-semibold text-emerald-800 mb-2">
+        <div className="rounded-tile border-0 sm:border sm:border-line bg-peach/60 p-3">
+          <p className="text-xs font-semibold text-success mb-2">
             Your address is in Dublin. How would you like to receive your order?
           </p>
           <div className="flex flex-col sm:flex-row gap-2">
             <label className={`flex-1 flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs cursor-pointer transition-colors
-                               ${deliveryMethod === "courier" ? "border-emerald-400 bg-white" : "border-emerald-100 bg-emerald-50/50"}`}>
+                               ${deliveryMethod === "courier" ? "border-line bg-white" : "border-line bg-peach/60"}`}>
               <input type="radio" name="deliveryMethod" checked={deliveryMethod === "courier"}
-                     onChange={() => setDeliveryMethod("courier")} className="accent-emerald-600" />
-              <span className="text-emerald-900 font-medium">Standard courier delivery</span>
+                     onChange={() => setDeliveryMethod("courier")} className="accent-[#8B2035]" />
+              <span className="text-success font-medium">Standard courier delivery</span>
             </label>
             <label className={`flex-1 flex items-center gap-2 px-3 py-2.5 rounded-lg border text-xs cursor-pointer transition-colors
-                               ${deliveryMethod === "pickup" ? "border-emerald-400 bg-white" : "border-emerald-100 bg-emerald-50/50"}`}>
+                               ${deliveryMethod === "pickup" ? "border-line bg-white" : "border-line bg-peach/60"}`}>
               <input type="radio" name="deliveryMethod" checked={deliveryMethod === "pickup"}
-                     onChange={() => setDeliveryMethod("pickup")} className="accent-emerald-600" />
-              <span className="text-emerald-900 font-medium">Pick up in Dublin (Free)</span>
+                     onChange={() => setDeliveryMethod("pickup")} className="accent-[#8B2035]" />
+              <span className="text-success font-medium">Pick up in Dublin (Free)</span>
             </label>
           </div>
         </div>
       )}
 
-      <div className="mt-4 flex items-center gap-2 p-3 bg-blue-50/70 rounded-xl border-0 sm:border sm:border-blue-100 text-xs text-blue-800 font-system">
-        <div className="w-4 h-4 shrink-0 text-blue-500"><IcoTruck /></div>
-        {deliveryMethod === "pickup" ? "Local pickup" : "International shipping"} · Estimated: <strong>{estimatedDays}</strong>
+      <div className="mt-4 flex items-center gap-2 p-3 bg-peach rounded-tile border-0 sm:border sm:border-line text-xs text-brown font-body">
+        <div className="w-4 h-4 shrink-0 text-burgundy"><IcoTruck /></div>
+        {/* pickupEligible too: a customer who chose pickup and then changed the
+            address away from Dublin is priced as courier, so must not be told "pickup". */}
+        {pickupEligible && deliveryMethod === "pickup"
+          ? "Local pickup"
+          : ship.country === "IE" ? "Shipping within Ireland" : "International shipping"} · Estimated: <strong>{estimatedDays}</strong>
       </div>
       {customsApplies && (
-        <div className="mt-2 flex items-start gap-2 p-3 bg-amber-50/70 rounded-xl border-0 sm:border sm:border-amber-100 text-xs text-amber-800 font-system">
-          <div className="w-4 h-4 shrink-0 text-amber-500 mt-0.5"><IcoWarning /></div>
+        <div className="mt-2 flex items-start gap-2 p-3 bg-peach/70 rounded-tile border-0 sm:border sm:border-peach text-xs text-orange font-body">
+          <div className="w-4 h-4 shrink-0 text-orange mt-0.5"><IcoWarning /></div>
           Customers outside the EU may be charged import duties or taxes on delivery. These are set
           by your country and are not included in this price.
         </div>
@@ -899,8 +576,8 @@ function ShippingStep({
 
       <div className="hidden lg:flex justify-end mt-6">
         <button onClick={onNext}
-          className="inline-flex items-center gap-2 px-8 py-3 rounded-none text-cream font-semibold
-                     text-sm tracking-wide hover:-translate-y-px transition-all duration-200 shadow-sm font-system"
+          className="inline-flex items-center gap-2 px-8 py-3 rounded-button text-cream font-semibold
+                     text-sm tracking-wide hover:-translate-y-px transition-all duration-200 shadow-sm font-body"
           style={{ backgroundColor: ACCENT }}>
           Continue to Payment <IcoArrow />
         </button>
@@ -910,152 +587,48 @@ function ShippingStep({
 }
 
 /* ═════════════════════════════════════════════════════════
-   STRIPE CARD FORM — mounted inside <Elements>, owns confirmPayment +
-   the post-payment "wait for webhook to actually create the order" poll.
-   The webhook is the only thing that ever creates an order — this only
-   calls onSuccess once /api/payments/stripe/status confirms it happened.
-═════════════════════════════════════════════════════════ */
-function StripeCardForm({ formattedTotal, orderRef, termsAccepted, setTermsAccepted, onShowTerms, onSuccess, onRefunded }: {
-  formattedTotal: string;
-  orderRef: string;
-  termsAccepted: boolean;
-  setTermsAccepted: (v: boolean) => void;
-  onShowTerms: () => void;
-  onSuccess: (orderId: string, summary: OrderConfirmationSummary) => void;
-  onRefunded: (info: { reason: string; productName: string | null }) => void;
-}) {
-  const stripe = useStripe();
-  const elements = useElements();
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const [waitingForOrder, setWaitingForOrder] = useState(false);
-
-  async function pollForOrder(paymentIntentId: string) {
-    setWaitingForOrder(true);
-    for (let attempt = 0; attempt < 20; attempt++) {
-      await new Promise((r) => setTimeout(r, 1500));
-      try {
-        const res = await fetch(`/api/payments/stripe/status?payment_intent_id=${encodeURIComponent(paymentIntentId)}`);
-        const data = await res.json();
-        if (data.status === "completed" && data.order_id) {
-          onSuccess(data.order_id, {
-            totalAmountEUR: data.total_amount_eur,
-            chargedAmount: data.charged_amount,
-            currency: data.currency,
-            paymentChannel: data.payment_channel,
-          });
-          return;
-        }
-        if (data.status === "refunded") {
-          // The item sold out before checkout_verified_order could reserve
-          // it — the webhook already refunded automatically. No order will
-          // ever exist for this payment_intent_id by design, so there is
-          // nothing to keep polling for; stop immediately rather than
-          // waiting out the rest of the loop.
-          onRefunded({ reason: data.reason, productName: data.product_name });
-          return;
-        }
-      } catch {
-        // transient — keep polling
-      }
-    }
-    setWaitingForOrder(false);
-    setError(`Your payment succeeded and we're finishing your order. This is taking a little longer than usual. Contact us with order reference ${orderRef} if you don't hear from us soon.`);
-  }
-
-  async function handleSubmit() {
-    if (!stripe || !elements) return;
-    setError("");
-    setSubmitting(true);
-    try {
-      const { error: confirmError, paymentIntent } = await stripe.confirmPayment({
-        elements,
-        redirect: "if_required",
-      });
-
-      if (confirmError) {
-        setError(confirmError.message ?? "Payment failed. Please check your card details and try again.");
-        return;
-      }
-      if (paymentIntent?.status !== "succeeded") {
-        setError(`Payment status: ${paymentIntent?.status ?? "unknown"}. Please try again.`);
-        return;
-      }
-
-      await pollForOrder(paymentIntent.id);
-    } catch {
-      setError("Network error. Please check your connection and try again.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const busy = submitting || waitingForOrder;
-
-  return (
-    <div>
-      {/* Accordion with the card form already open: on a narrow screen the
-          default tab layout puts payment-method tabs across the top, which
-          wrap awkwardly and push the card fields below the fold. */}
-      <PaymentElement options={{ layout: { type: "accordion", defaultCollapsed: false } }} />
-
-      <div className="mt-4">
-        <TermsCheckbox accepted={termsAccepted} onChange={setTermsAccepted} onShowTerms={onShowTerms} />
-      </div>
-
-      {error && (
-        <p className="mt-3 text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-4 py-2.5">
-          {error}
-        </p>
-      )}
-
-      <button type="button" onClick={handleSubmit} disabled={!termsAccepted || !stripe || busy}
-        className="mt-5 w-full lg:w-auto inline-flex items-center justify-center gap-2 px-10 py-4 lg:py-3
-                   rounded-none text-white font-semibold text-sm tracking-wide transition-all duration-200 shadow-sm
-                   disabled:opacity-40 disabled:cursor-not-allowed disabled:translate-y-0
-                   enabled:hover:-translate-y-px"
-        style={{ backgroundColor: "#635BFF" }}>
-        {waitingForOrder ? "Confirming your order…" : submitting ? "Processing payment…" : <>Pay <span className="tabular-nums">{formattedTotal}</span> with Stripe <IcoArrow /></>}
-      </button>
-      <div className="mt-2 flex items-center gap-1.5 text-[10px] text-emerald-600">
-        <div className="text-emerald-600"><IcoShield /></div>
-        PCI-DSS Level 1 compliant · Stripe certified
-      </div>
-    </div>
-  );
-}
-
-/* ═════════════════════════════════════════════════════════
    PAYMENT STEP  — Stripe card only
 ═════════════════════════════════════════════════════════ */
 function PaymentStep({
-  formattedTotal, orderRef,
+  amountCents, formattedTotal, orderRef,
   onBack,
-  clientSecret, intentError, onStripeSuccess, onStripeRefunded,
+  requestIntent, onStripeSuccess, onStripeRefunded,
   termsAccepted, setTermsAccepted, onShowTerms,
 }: {
+  amountCents: number;
   formattedTotal: string;
   orderRef: string;
   onBack: () => void;
-  clientSecret: string | null;
-  intentError: string | null;
+  requestIntent: () => Promise<IntentResult>;
   onStripeSuccess: (orderId: string, summary: OrderConfirmationSummary) => void;
   onStripeRefunded: (info: { reason: string; productName: string | null }) => void;
   termsAccepted: boolean;
   setTermsAccepted: (v: boolean) => void;
   onShowTerms: () => void;
 }) {
+  // Created once per mount. mode/currency/paymentMethodTypes must match what
+  // app/api/checkout/intent creates (payment, eur, card). The amount here is
+  // only the starting value; StripeCardForm keeps it current with
+  // elements.update(). No clientSecret — that only exists after Pay.
+  const [elementsOptions] = useState<StripeElementsOptionsMode>(() => ({
+    mode: "payment",
+    amount: amountCents,
+    currency: STRIPE_CHARGE_CURRENCY,
+    paymentMethodTypes: ["card"],
+    appearance: STRIPE_APPEARANCE,
+  }));
+
   return (
     <div className={SECTION_SHELL}>
-      <h2 className="font-heading font-600 text-deep-brown text-xl mb-2">Payment</h2>
-      <p className="text-xs text-taupe-dark mb-5">Pay securely by card.</p>
+      <StepHeading n={4} title="Payment" />
+      <p className="text-xs text-stone mb-5">Pay securely by card.</p>
 
-          <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-100 mb-5">
-            <div className="text-emerald-600 shrink-0"><IcoShield /></div>
-            <span className="text-xs text-emerald-700 font-medium">256-bit SSL encryption active</span>
+          <div className="flex items-center gap-2 p-3 bg-peach/60 rounded-tile border border-line mb-5">
+            <div className="text-success shrink-0"><IcoShield /></div>
+            <span className="text-xs text-success font-medium">256-bit SSL encryption active</span>
             <div className="ml-auto flex items-center gap-1.5">
-              <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span className="text-emerald-600 text-[10px] font-medium">SECURE</span>
+              <div className="w-1.5 h-1.5 rounded-full bg-success" />
+              <span className="text-success text-xs font-medium">SECURE</span>
             </div>
           </div>
 
@@ -1067,43 +640,31 @@ function PaymentStep({
                 <div className="w-5 h-5 rounded-full bg-[#F79E1B] -ml-2.5 opacity-90" />
               </div>
               <svg viewBox="0 0 40 16" className="h-3 w-auto">
-                <text x="1" y="12" fontStyle="italic" fontWeight="800" fontSize="12" fill="white">VISA</text>
+                <text x="1" y="12" fontFamily="Arial, Helvetica, sans-serif" fontStyle="italic" fontWeight="bold" fontSize="12" fill="white">VISA</text>
               </svg>
             </div>
           </div>
 
-          <div className="bg-white border border-t-0 border-stone-200 rounded-b-xl p-5 mb-5">
-            {intentError ? (
-              <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-xl px-4 py-3">
-                {intentError}
-              </p>
-            ) : !clientSecret ? (
-              <div className="flex items-center gap-2 text-xs text-stone-500 py-6 justify-center">
-                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                </svg>
-                Preparing secure payment…
-              </div>
-            ) : (
-              <Elements stripe={getStripePromise()} options={{ clientSecret, appearance: STRIPE_APPEARANCE }}>
-                <StripeCardForm
-                  formattedTotal={formattedTotal}
-                  orderRef={orderRef}
-                  termsAccepted={termsAccepted}
-                  setTermsAccepted={setTermsAccepted}
-                  onShowTerms={onShowTerms}
-                  onSuccess={onStripeSuccess}
-                  onRefunded={onStripeRefunded}
-                />
-              </Elements>
-            )}
+          <div className="bg-white border border-t-0 border-line rounded-b-xl p-5 mb-5">
+            <Elements stripe={getStripePromise()} options={elementsOptions}>
+              <StripeCardForm
+                amountCents={amountCents}
+                formattedTotal={formattedTotal}
+                orderRef={orderRef}
+                requestIntent={requestIntent}
+                terms={<TermsCheckbox accepted={termsAccepted} onChange={setTermsAccepted} onShowTerms={onShowTerms} />}
+                canPay={termsAccepted}
+                returnPath="/checkout"
+                onSuccess={onStripeSuccess}
+                onRefunded={onStripeRefunded}
+              />
+            </Elements>
           </div>
 
       <div className="hidden lg:flex mt-6">
         <button type="button" onClick={onBack}
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-none border-2 border-stone-200
-                     text-stone-500 font-medium text-sm hover:border-stone-400 hover:text-stone-700 transition-all">
+          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-button border-2 border-line
+                     text-stone font-medium text-sm hover:border-stone hover:text-brown transition-all">
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
@@ -1133,31 +694,31 @@ function ConfirmationScreen({ orderRef, firstName, summary, estimatedDays }: {
   const isStripe = summary.paymentChannel === "stripe_card";
 
   return (
-    <div className="min-h-screen bg-cream flex items-start justify-center px-4 pt-10 pb-24 font-system">
+    <div className="min-h-screen bg-cream flex items-start justify-center px-4 pt-10 pb-24 font-body">
       <div className="w-full max-w-md">
 
         {/* Status icon */}
         <div className="text-center mb-6">
-          <div className="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-4 ring-4 ring-emerald-100">
-            <svg className="w-10 h-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <div className="w-20 h-20 bg-peach/60 rounded-full flex items-center justify-center mx-auto mb-4 ring-4 ring-peach">
+            <svg className="w-10 h-10 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
 
-          <p className="text-[10px] uppercase tracking-[0.2em] font-medium mb-1 text-emerald-600">
+          <p className="text-xs uppercase tracking-[0.2em] font-medium mb-1 text-success">
             Order Confirmed
           </p>
-          <h1 className="font-heading text-3xl font-700 text-deep-brown mb-2">
+          <h1 className="font-heading text-3xl font-700 text-brown mb-2">
             {`Thank you${firstName ? `, ${firstName}` : ""}!`}
           </h1>
-          <p className="text-brown/70 text-sm leading-relaxed max-w-xs mx-auto">
+          <p className="text-stone text-sm leading-relaxed max-w-xs mx-auto">
             {`Order ${orderRef} is being lovingly prepared by our artisans.`}
           </p>
         </div>
 
         {/* Order card */}
-        <div className="bg-white rounded-2xl border border-cream-darker p-5 mb-4 shadow-sm">
-          <h2 className="font-heading text-base font-600 text-deep-brown mb-3 pb-2 border-b border-taupe/15">
+        <div className="bg-white rounded-card border border-peach p-5 mb-4 shadow-sm">
+          <h2 className="font-heading text-base font-600 text-brown mb-3 pb-2 border-b border-line/15">
             Order Details
           </h2>
           <div className="space-y-2 text-sm mb-3">
@@ -1170,43 +731,43 @@ function ConfirmationScreen({ orderRef, firstName, summary, estimatedDays }: {
               ["Estimated Delivery", estimatedDays],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between">
-                <span className="text-taupe-dark">{label}</span>
-                <span className="font-semibold text-deep-brown text-right max-w-[55%] tabular-nums">{value}</span>
+                <span className="text-stone">{label}</span>
+                <span className="font-semibold text-brown text-right max-w-[55%] tabular-nums">{value}</span>
               </div>
             ))}
           </div>
 
-          <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-            <div className="text-emerald-500 shrink-0"><IcoCheck /></div>
-            <span className="text-xs text-emerald-700">Payment confirmed · Tracked delivery included</span>
+          <div className="flex items-center gap-2 p-3 bg-peach/60 rounded-tile border border-line">
+            <div className="text-success shrink-0"><IcoCheck /></div>
+            <span className="text-xs text-success">Payment confirmed · Tracked delivery included</span>
           </div>
 
           {/* Payment security indicator — understated, only for genuine
               Stripe-confirmed orders. DB-verified via payment_channel, same
               reasoning as "Payment via" above. */}
           {isStripe && (
-            <div className="flex items-center gap-1.5 mt-3 pt-3 border-t border-taupe/10">
-              <div className="text-taupe-dark shrink-0"><IcoShield /></div>
-              <span className="text-[11px] text-taupe-dark">Secured by</span>
+            <div className="flex items-center gap-1.5 mt-3 pt-3 border-t border-line/10">
+              <div className="text-stone shrink-0"><IcoShield /></div>
+              <span className="text-xs text-stone">Secured by</span>
               <LogoStripe />
             </div>
           )}
         </div>
 
         {/* Share */}
-        <div className="bg-white rounded-2xl border border-cream-darker p-4 shadow-sm mb-4 text-center">
-          <p className="text-xs font-semibold text-deep-brown mb-1">Share the love</p>
-          <p className="text-[10px] text-taupe-dark mb-3">Tag us when your order arrives</p>
+        <div className="bg-white rounded-card border border-peach p-4 shadow-sm mb-4 text-center">
+          <p className="text-xs font-semibold text-brown mb-1">Share the love</p>
+          <p className="text-xs text-stone mb-3">Tag us when your order arrives</p>
           <div className="flex items-center justify-center gap-4">
             <a href={socialLinks.instagram} target="_blank" rel="noopener noreferrer"
                aria-label="Follow Cozi Handmade on Instagram"
-               className="w-9 h-9 rounded-full flex items-center justify-center text-stone-400
+               className="w-9 h-9 rounded-full flex items-center justify-center text-stone
                           hover:text-[#E4405F] transition-colors duration-200">
               <InstagramIcon className="w-5 h-5" />
             </a>
             <a href={whatsappLink()} target="_blank" rel="noopener noreferrer"
                aria-label="Chat with Cozi Handmade on WhatsApp"
-               className="w-9 h-9 rounded-full flex items-center justify-center text-stone-400
+               className="w-9 h-9 rounded-full flex items-center justify-center text-stone
                           hover:text-[#25D366] transition-colors duration-200">
               <WhatsAppIcon className="w-5 h-5" />
             </a>
@@ -1214,7 +775,7 @@ function ConfirmationScreen({ orderRef, firstName, summary, estimatedDays }: {
         </div>
 
         <Link href="/products"
-          className="flex items-center justify-center w-full h-12 rounded-none text-cream font-semibold
+          className="flex items-center justify-center w-full h-12 rounded-button text-cream font-semibold
                      text-sm tracking-wide hover:opacity-90 transition-opacity shadow-sm"
           style={{ backgroundColor: "#8B2035" }}>
           Continue Shopping
@@ -1233,35 +794,35 @@ function ConfirmationScreen({ orderRef, firstName, summary, estimatedDays }: {
 ═════════════════════════════════════════════════════════ */
 function SoldOutRefundedScreen({ productName }: { productName: string | null }) {
   return (
-    <div className="min-h-screen bg-cream flex items-start justify-center px-4 pt-10 pb-24 font-system">
+    <div className="min-h-screen bg-cream flex items-start justify-center px-4 pt-10 pb-24 font-body">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-4 ring-4 ring-amber-100">
-            <svg className="w-10 h-10 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+          <div className="w-20 h-20 bg-peach rounded-full flex items-center justify-center mx-auto mb-4 ring-4 ring-peach">
+            <svg className="w-10 h-10 text-orange" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
             </svg>
           </div>
-          <p className="text-[10px] uppercase tracking-[0.2em] font-medium mb-1 text-amber-600">
+          <p className="text-xs uppercase tracking-[0.2em] font-medium mb-1 text-orange">
             Sold Out
           </p>
-          <h1 className="font-heading text-3xl font-700 text-deep-brown mb-2">
+          <h1 className="font-heading text-3xl font-700 text-brown mb-2">
             You have not been charged
           </h1>
-          <p className="text-brown/70 text-sm leading-relaxed max-w-xs mx-auto">
+          <p className="text-stone text-sm leading-relaxed max-w-xs mx-auto">
             {productName ? `"${productName}" sold out` : "This item sold out"} just as your payment
             completed, and we&apos;ve automatically refunded you in full. We&apos;re sorry for the disappointment.
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-cream-darker p-5 mb-4 shadow-sm">
-          <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-100">
-            <div className="text-emerald-500 shrink-0"><IcoCheck /></div>
-            <span className="text-xs text-emerald-700">Refund confirmed · Funds return in 5–10 business days, depending on your bank</span>
+        <div className="bg-white rounded-card border border-peach p-5 mb-4 shadow-sm">
+          <div className="flex items-center gap-2 p-3 bg-peach/60 rounded-tile border border-line">
+            <div className="text-success shrink-0"><IcoCheck /></div>
+            <span className="text-xs text-success">Refund confirmed · Funds return in 5–10 business days, depending on your bank</span>
           </div>
         </div>
 
         <Link href="/products"
-          className="flex items-center justify-center w-full h-12 rounded-none text-cream font-semibold
+          className="flex items-center justify-center w-full h-12 rounded-button text-cream font-semibold
                      text-sm tracking-wide hover:opacity-90 transition-opacity shadow-sm"
           style={{ backgroundColor: "#8B2035" }}>
           Browse Similar Pieces
@@ -1275,10 +836,12 @@ function SoldOutRefundedScreen({ productName }: { productName: string | null }) 
    MAIN PAGE  — mode auto-derived from selected currency
 ═════════════════════════════════════════════════════════ */
 export default function CheckoutPage() {
-  const { items, total, clearCart } = useCart();
+  const { items, total, clearCart, itemCount } = useCart();
   const { currency, priceCheckout } = useCurrency();
+  const { user, loading: authLoading } = useAuth();
 
   const [step,          setStep]          = useState<Step>("shipping");
+  const [summaryOpen,   setSummaryOpen]   = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showTerms,     setShowTerms]     = useState(false);
   const [orderRef]                        = useState(() =>
@@ -1299,7 +862,10 @@ export default function CheckoutPage() {
   const [showAllShipErrors, setShowAllShipErrors] = useState(false);
   const [ship, setShip] = useState<ShipInfo>({
     firstName: "", lastName: "", email: "", phone: "",
-    address: "", city: "", postcode: "", country: "GB", state: "",
+    // Ireland by default — the shop ships from Dublin and most customers are
+    // Irish. Defaulting to GB quietly priced UK shipping for anyone who
+    // didn't touch the dropdown.
+    address: "", city: "", postcode: "", country: "IE", state: "",
   });
 
   // Free customer pickup — only ever offered for addresses that actually
@@ -1314,18 +880,16 @@ export default function CheckoutPage() {
   const effectiveDeliveryMethod = pickupEligible ? deliveryMethod : "courier";
 
   // Shipping — lib/checkout/shipping.ts is the single source of truth,
-  // imported here for display AND by create-intent for the server-side
+  // imported here for display AND by app/api/checkout/intent for the server-side
   // charge (never a second, local implementation). Recomputed on every
   // render so changing the delivery country immediately updates the
   // displayed price — cheap, pure, no network call.
   //
-  // `total` (cart subtotal) is in EUR — the base currency every price is
-  // stored/entered in. `chargedTotal` is the properly-converted amount in
-  // the customer's selected currency — that's what's actually charged and
-  // displayed. create-intent independently recomputes subtotal + shipping
-  // server-side and never trusts a client-submitted total; its
-  // client_shipping_eur check rejects outright if its figure and the
-  // server's ever diverge.
+  // Every amount below is EUR — the currency every card payment is charged
+  // in. `total` (cart subtotal) is the cart's own EUR figure; the server
+  // re-prices everything when Pay is pressed and refuses (with the right
+  // figure) if this page's total is out of date. The customer's selected
+  // currency is only ever shown as an approximate "≈" line.
   const shippingItems: ShippingItemInput[] = items.map((item) => ({
     quantity: item.quantity,
     shippingWeightGrams: item.shippingWeightGrams,
@@ -1334,15 +898,40 @@ export default function CheckoutPage() {
   const shippingQuote: { zone: ShippingZone; priceEUR: number; estimatedDays: string; customsApplies: boolean } =
     calculateShipping(shippingItems, ship.country);
   const shippingEUR = effectiveDeliveryMethod === "pickup" ? 0 : shippingQuote.priceEUR;
+  // Pickup quotes the same 7-14 window as every shipped order. It used to say
+  // "within 1-2 business days", which described the handoff once the piece
+  // existed and ignored the making — and the confirmation email, which has no
+  // knowledge of the pickup choice, quoted the shipping window regardless. The
+  // customer got two different answers for one order.
   const estimatedDaysDisplay = effectiveDeliveryMethod === "pickup"
-    ? "Ready for pickup within 1-2 business days"
+    ? "Ready for pickup in 7-14 business days"
     : shippingQuote.estimatedDays;
   // Pickup is a local handoff, not an international shipment — never show
   // the customs-duties notice for it even if the underlying zone would
   // otherwise have customsApplies true (it won't for domestic/IE, but this
   // keeps the display correct if that ever changes).
   const customsAppliesDisplay = effectiveDeliveryMethod === "pickup" ? false : shippingQuote.customsApplies;
-  const pricing        = priceCheckout(total, shippingEUR);
+
+  // The server's own quote, kept after it refused a Pay press because the
+  // page's total was out of date (e.g. a price changed since the item went
+  // into the cart). Applies only while the cart and address are exactly what
+  // was quoted; any change goes back to the local calculation.
+  const quoteKey = JSON.stringify({
+    items: items.map((i) => [i.id, i.source ?? "product", i.variant ?? "", i.quantity]),
+    country: ship.country, city: ship.city, postcode: ship.postcode,
+    method: effectiveDeliveryMethod,
+  });
+  const [serverQuote, setServerQuote] = useState<{ key: string; subtotalEUR: number; shippingEUR: number } | null>(null);
+  const quoted = serverQuote?.key === quoteKey ? serverQuote : null;
+  const amounts = orderAmounts(quoted?.subtotalEUR ?? total, quoted?.shippingEUR ?? shippingEUR);
+  const approx = currency === "EUR" ? null : priceCheckout(amounts.subtotalEUR, amounts.shippingEUR);
+  const display: DisplayTotals = {
+    formattedSubtotal: formatEUR(amounts.subtotalEUR),
+    formattedShipping: formatEUR(amounts.shippingEUR),
+    formattedTotal: formatEUR(amounts.totalEUR),
+    approxTotal: approx ? `≈ ${approx.formattedTotal}` : null,
+    isFreeShipping: amounts.shippingEUR === 0,
+  };
 
   const shipErrors = validateShip(ship);
   function shipFieldError(key: keyof ShipInfo) {
@@ -1359,60 +948,51 @@ export default function CheckoutPage() {
     setStep("payment");
   }
 
-  // Stripe PaymentIntent — created once the customer reaches the payment
-  // step. The server re-prices from the cart here (never trusts client
-  // totals), so this is also the point where a stale/tampered cart would be
-  // caught, before any card details are even collected.
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
-  const [intentError,  setIntentError]  = useState<string | null>(null);
+  // One random id per checkout visit. Every Pay press in this visit sends
+  // it, and the server uses it to reuse the same PaymentIntent (updating its
+  // amount if needed) instead of creating another — so a decline-and-retry,
+  // a double tap, or going back to change the country never leaves a second
+  // payable intent behind. Replaced only when the server says the old
+  // attempt can't be used any more.
+  const [attemptId, setAttemptId] = useState(() => crypto.randomUUID());
 
-  useEffect(() => {
-    if (step !== "payment") return;
-    if (clientSecret || intentError) return; // already have one, or already failed — don't refetch on every render
+  async function requestIntent(): Promise<IntentResult> {
+    const res = await fetch("/api/checkout/intent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        attempt_id: attemptId,
+        // What and where only — never a price. The server looks every
+        // price and weight up itself.
+        items: items.map((item) => ({
+          product_id: item.id,
+          product_name: item.name,
+          product_image: item.image,
+          quantity: item.quantity,
+          source: item.source ?? "product",
+          variant: item.variant,
+        })),
+        delivery_address: ship,
+        delivery_method: effectiveDeliveryMethod,
+        // What the Pay button showed. The server refuses if its own figure
+        // differs, so the customer is never charged an amount they weren't shown.
+        expected_total_cents: amounts.totalCents,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as IntentResponse | null;
 
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/payments/stripe/create-intent", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            items: items.map((item) => ({
-              product_id: item.id,
-              product_name: item.name,
-              product_image: item.image,
-              quantity: item.quantity,
-              unit_price: item.price,
-              source: item.source ?? "product",
-              variant: item.variant,
-            })),
-            delivery_address: ship,
-            currency,
-            // Checksum, not an input to the charge — the server recomputes
-            // shipping independently from its own weight lookup and rejects
-            // if this doesn't match. See create-intent's doc comment.
-            client_shipping_eur: shippingEUR,
-            // Server independently re-checks Dublin eligibility against
-            // delivery_address before ever honouring "pickup" — this is
-            // never trusted on its own to produce a €0 charge.
-            delivery_method: effectiveDeliveryMethod,
-          }),
-        });
-        const data = await res.json();
-        if (cancelled) return;
-        if (!res.ok) {
-          setIntentError(data.error ?? "Could not start secure payment. Please try again.");
-          return;
-        }
-        setClientSecret(data.client_secret);
-      } catch {
-        if (!cancelled) setIntentError("Network error. Please check your connection and try again.");
-      }
-    })();
-
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
+    if (res.ok && data?.client_secret) {
+      return { ok: true, clientSecret: data.client_secret };
+    }
+    const error = data?.error ?? "Could not start secure payment. Please try again.";
+    if (data?.code === "price_changed" && data.quote) {
+      setServerQuote({ key: quoteKey, subtotalEUR: data.quote.subtotal_eur, shippingEUR: data.quote.shipping_eur });
+    }
+    if (data?.code === "restart_attempt") {
+      setAttemptId(crypto.randomUUID());
+    }
+    return { ok: false, error, code: data?.code, paymentIntentId: data?.payment_intent_id };
+  }
 
   // The webhook is what actually creates the order — this only runs once
   // StripeCardForm's own polling has confirmed that's happened (via
@@ -1444,11 +1024,11 @@ export default function CheckoutPage() {
   /* Empty cart guard */
   if (items.length === 0 && step !== "confirmation") {
     return (
-      <div className="min-h-[70vh] bg-cream flex flex-col items-center justify-center px-6 text-center font-system">
-        <h1 className="font-heading text-2xl font-700 text-deep-brown mb-4">Nothing to check out</h1>
+      <div className="min-h-[70vh] bg-cream flex flex-col items-center justify-center px-6 text-center font-body">
+        <h1 className="font-heading text-2xl font-700 text-brown mb-4">Nothing to check out</h1>
         <Link href="/products"
-              className="inline-flex items-center justify-center px-8 py-3 rounded-none
-                         bg-gold text-cream font-semibold text-sm hover:bg-gold-dark transition-colors">
+              className="inline-flex items-center justify-center px-8 py-3 rounded-button
+                         bg-burgundy text-cream font-semibold text-sm hover:bg-burgundy-dark transition-colors">
           Shop Now
         </Link>
       </div>
@@ -1481,30 +1061,70 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen bg-cream font-system">
-      {/* Header */}
-      <div className="sticky top-0 z-40 bg-cream-dark border-b border-taupe/20 px-4 sm:px-6 py-4 sm:py-5 backdrop-blur-sm">
-        <div className="max-w-4xl mx-auto flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none"
-                 stroke="#C9A227" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <div className="min-h-screen bg-cream font-body">
+      {/* Slim checkout header: back to the bag, the logo, and "Secure". The
+          site navbar steps aside on /checkout (see Navbar), so this is the
+          only bar at the top and nothing competes with finishing the order. */}
+      <header className="sticky top-[env(safe-area-inset-top,0px)] z-30 border-b border-line bg-cream">
+        <div className="mx-auto grid h-16 max-w-4xl grid-cols-[1fr_auto_1fr] items-center px-4 sm:px-6">
+          <Link href="/cart" className="focus-ring -ml-2 inline-flex min-h-11 items-center gap-1.5 justify-self-start rounded-pill px-2 type-small font-semibold text-brown hover:text-burgundy">
+            <span aria-hidden="true">←</span> Bag
+          </Link>
+          <Link href="/" aria-label="Cozi Handmade home" className="focus-ring rounded-small">
+            <AnimatedCoziLogo variant="mark" surface="cream" className="h-12 w-auto" />
+          </Link>
+          <p className="inline-flex items-center gap-1.5 justify-self-end type-small font-semibold text-brown">
+            <svg className="h-4 w-4 shrink-0 text-burgundy" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="3" y="11" width="18" height="11" rx="2" />
               <path d="M7 11V7a5 5 0 0110 0v4" />
             </svg>
-            <h1 className="font-heading text-xl sm:text-2xl font-700 text-deep-brown">Secure Checkout</h1>
-          </div>
-          <p className="text-xs font-medium tracking-wide pl-6 sm:pl-0" style={{ color: ACCENT }}>
-            {`Secure card payment · Stripe · ${currency}`}
+            Secure
           </p>
+        </div>
+      </header>
+
+      {/* Collapsible order summary: phones only (the sidebar shows it from lg) */}
+      <div className="border-b border-line bg-peach lg:hidden">
+        <div className="mx-auto max-w-4xl px-4 sm:px-6">
+          <button
+            type="button"
+            onClick={() => setSummaryOpen((o) => !o)}
+            aria-expanded={summaryOpen}
+            aria-controls="mobile-order-summary"
+            className="focus-ring flex min-h-14 w-full items-center justify-between gap-3 text-left font-body text-brown"
+          >
+            <span className="type-small font-semibold">
+              {summaryOpen ? "Hide" : "Show"} order summary ({itemCount} {itemCount === 1 ? "item" : "items"}){" "}
+              <span aria-hidden="true">{summaryOpen ? "▴" : "▾"}</span>
+            </span>
+            <span className="text-lg font-semibold tabular-nums">{display.formattedTotal}</span>
+          </button>
+          {summaryOpen && (
+            <div id="mobile-order-summary" className="pb-4">
+              <OrderSummary items={items} totals={display} orderRef={orderRef}
+                estimatedDays={estimatedDaysDisplay} customsApplies={customsAppliesDisplay} />
+            </div>
+          )}
         </div>
       </div>
 
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-52 lg:pb-10">
-        <StepBar current={step} />
-
         <div className="flex flex-col lg:flex-row gap-8 items-start">
           {/* Form */}
           <div className="flex-1 min-w-0 space-y-4">
+            {/* Signing in is optional: guests check out with just their
+                email. The cart lives in localStorage, so it survives the
+                trip to the login page and back. */}
+            {step === "shipping" && !authLoading && !user && (
+              <p className="text-sm text-stone">
+                Have an account?{" "}
+                <Link href="/auth/login?next=/checkout" className="font-semibold underline underline-offset-2"
+                      style={{ color: ACCENT }}>
+                  Sign in
+                </Link>{" "}
+                to keep this order in your account, or continue as a guest.
+              </p>
+            )}
             {step === "shipping" && (
               <ShippingStep ship={ship} setShip={setShip}
                 fieldError={shipFieldError} onFieldBlur={handleShipFieldBlur}
@@ -1517,11 +1137,11 @@ export default function CheckoutPage() {
             )}
             {step === "payment" && (
               <PaymentStep
-                formattedTotal={pricing.formattedTotal}
+                amountCents={amounts.totalCents}
+                formattedTotal={display.formattedTotal}
                 orderRef={orderRef}
                 onBack={() => { setStep("shipping"); setTermsAccepted(false); }}
-                clientSecret={clientSecret}
-                intentError={intentError}
+                requestIntent={requestIntent}
                 onStripeSuccess={handleStripeSuccess}
                 onStripeRefunded={handleStripeRefunded}
                 termsAccepted={termsAccepted}
@@ -1530,7 +1150,7 @@ export default function CheckoutPage() {
               />
             )}
             {/* Mobile trust + logos */}
-            <div className="lg:hidden sm:bg-white sm:rounded-2xl sm:border sm:border-cream-darker sm:shadow-sm sm:p-4 pt-2">
+            <div className="lg:hidden sm:bg-white sm:rounded-card sm:border sm:border-peach sm:shadow-sm sm:p-4 pt-2">
               <TrustBadges />
               <div className="mt-3"><PaymentLogos /></div>
             </div>
@@ -1538,7 +1158,7 @@ export default function CheckoutPage() {
 
           {/* Sidebar */}
           <div className="hidden lg:block w-72 shrink-0 sticky top-28">
-            <OrderSummary items={items} pricing={pricing} orderRef={orderRef}
+            <OrderSummary items={items} totals={display} orderRef={orderRef}
               estimatedDays={estimatedDaysDisplay} customsApplies={customsAppliesDisplay} />
           </div>
         </div>
@@ -1548,7 +1168,7 @@ export default function CheckoutPage() {
 
       {/* Mobile sticky bar */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-cream/95 backdrop-blur-md
-                      border-t border-taupe/20 px-4 pt-3 shadow-2xl"
+                      border-t border-line/20 px-4 pt-3 shadow-2xl"
            style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom, 12px))" }}>
         {/* Shipping, spelled out. The OrderSummary that carries the
             subtotal/shipping breakdown is `hidden lg:block`, so on a phone the
@@ -1556,27 +1176,30 @@ export default function CheckoutPage() {
             delivery country changes, reading as the price quietly going up.
             Green and semibold so the fee is the line that gets noticed, and
             "Free" said outright when pickup or a zero quote applies. */}
-        <div className="flex items-baseline justify-between gap-3 mb-1 text-[11px] tabular-nums">
-          <span className="text-taupe-dark">Subtotal {pricing.formattedSubtotal}</span>
-          <span className="font-semibold text-emerald-600">
-            {shippingEUR === 0 ? "Shipping: Free" : `Shipping: ${pricing.formattedShipping}`}
+        <div className="flex items-baseline justify-between gap-3 mb-1 text-xs tabular-nums">
+          <span className="text-stone">Subtotal {display.formattedSubtotal}</span>
+          <span className="font-semibold text-success">
+            {display.isFreeShipping ? "Shipping: Free" : `Shipping: ${display.formattedShipping}`}
           </span>
         </div>
         <div className="flex items-center justify-between mb-2.5 text-sm">
-          <span className="text-taupe-dark text-xs">{step === "shipping" ? "Step 1 of 2" : "Step 2 of 2"}</span>
-          <span className="font-semibold text-deep-brown tabular-nums">{pricing.formattedTotal}</span>
+          <span className="text-stone text-xs">{step === "shipping" ? "Step 1 of 2" : "Step 2 of 2"}</span>
+          <span className="font-semibold text-brown tabular-nums">
+            {display.formattedTotal}
+            {display.approxTotal && <span className="ml-1.5 text-xs font-normal text-stone">{display.approxTotal}</span>}
+          </span>
         </div>
 
         {step === "shipping" && (
           <button type="button" onClick={handleContinueToPayment}
-            className="w-full h-12 rounded-none text-white font-semibold text-sm tracking-wide
-                       active:scale-[0.98] transition-all duration-150 shadow-sm"
+            className="focus-ring w-full min-h-12 rounded-button text-white font-semibold text-sm
+                       active:scale-[0.98] transition-all duration-150"
             style={{ backgroundColor: ACCENT }}>
             Continue to Payment →
           </button>
         )}
         {step === "shipping" && showAllShipErrors && Object.keys(shipErrors).length > 0 && (
-          <p className="text-[10px] text-red-600 text-center mt-1 font-system">
+          <p className="text-xs text-error text-center mt-1 font-body">
             Please fix the highlighted fields above before continuing.
           </p>
         )}
@@ -1584,8 +1207,8 @@ export default function CheckoutPage() {
           <div className="flex gap-3">
             <button type="button"
               onClick={() => { setStep("shipping"); setTermsAccepted(false); }}
-              className="h-12 px-5 rounded-none border-2 border-stone-200 text-stone-500
-                         font-medium text-sm active:bg-stone-100 transition-all duration-150 shrink-0">
+              className="h-12 px-5 rounded-button border-2 border-line text-stone
+                         font-medium text-sm active:bg-peach transition-all duration-150 shrink-0">
               ← Back
             </button>
             {/* The real Stripe submit button lives inline next to the card
@@ -1593,15 +1216,15 @@ export default function CheckoutPage() {
                 sticky-bar button can't reach that context, and putting a
                 pay button anywhere but right next to the card form is
                 confusing anyway. This is just a pointer to it. */}
-            <div className="flex-1 h-12 rounded-none border-2 border-taupe/30 flex items-center justify-center
-                            text-xs text-taupe-dark px-3 text-center">
+            <div className="flex-1 h-12 rounded-button border-2 border-line/30 flex items-center justify-center
+                            text-xs text-stone px-3 text-center">
               ↑ Enter card details above to pay
             </div>
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-1.5 mt-2 text-[10px] text-stone-500">
-          <span className="text-emerald-500"><IcoShield /></span>
+        <div className="flex items-center justify-center gap-1.5 mt-2 text-xs text-stone">
+          <span className="text-success"><IcoShield /></span>
           PCI-DSS Level 1 · Stripe secured
         </div>
       </div>

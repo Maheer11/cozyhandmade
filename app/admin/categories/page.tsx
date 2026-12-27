@@ -9,14 +9,13 @@ export default async function AdminCategoriesPage() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabase as any;
 
-  const [{ data: categories }, { data: products }, { data: customProducts }] = await Promise.all([
+  const [{ data: categories }, { data: products }] = await Promise.all([
     db.from("categories").select("*").order("display_order", { ascending: true }) as Promise<{ data: DbCategory[] | null }>,
     db.from("products").select("category") as Promise<{ data: { category: string }[] | null }>,
-    db.from("custom_products").select("category") as Promise<{ data: { category: string }[] | null }>,
   ]);
 
   const productCounts = new Map<string, number>();
-  for (const p of [...(products ?? []), ...(customProducts ?? [])]) {
+  for (const p of products ?? []) {
     productCounts.set(p.category, (productCounts.get(p.category) ?? 0) + 1);
   }
 
@@ -24,7 +23,7 @@ export default async function AdminCategoriesPage() {
     <div className="p-8">
       <div className="flex items-center justify-between mb-7">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Categories</h1>
+          <h1 className="text-2xl font-semibold text-gray-900">Categories</h1>
           <p className="text-sm text-gray-500 mt-0.5">{categories?.length ?? 0} categories</p>
         </div>
         <Link
@@ -65,7 +64,7 @@ export default async function AdminCategoriesPage() {
                       </div>
                     ) : (
                       <span
-                        className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-blue-50 text-blue-700"
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700"
                         title="No manual image set. Using the most recent product's photo automatically"
                       >
                         Auto

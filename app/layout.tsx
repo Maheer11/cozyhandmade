@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Jost } from "next/font/google";
+import { Poppins } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/components/CartContext";
 import { CurrencyProvider } from "@/lib/currency/CurrencyContext";
@@ -10,19 +10,21 @@ import Navbar from "@/components/Navbar";
 import BottomNav from "@/components/BottomNav";
 import Footer from "@/components/Footer";
 import MobileFooterCredit from "@/components/MobileFooterCredit";
+import FooterGate from "@/components/FooterGate";
+import TrustBar from "@/components/home/TrustBar";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import CartDrawer from "@/components/CartDrawer";
+import KeyboardAware from "@/components/KeyboardAware";
+import { introPreflightScript } from "@/lib/intro";
 
-const cormorant = Cormorant_Garamond({
-  variable: "--font-playfair", // keep same CSS var name so @theme still works
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  style: ["normal", "italic"],
-  display: "swap",
-});
-
-const jost = Jost({
-  variable: "--font-inter", // keep same CSS var name
+// One typeface for everything: Poppins, self-hosted by next/font. It is not a
+// variable font, so only the weights the site uses are loaded: 400 (body),
+// 500 and 600 (headings, labels, emphasis). There is no 700: bold would be
+// faked by the browser, so the site uses 600 instead. The CSS variable feeds
+// --font-heading and --font-body in globals.css, which carry the fallbacks.
+const poppins = Poppins({
+  variable: "--font-poppins",
+  weight: ["400", "500", "600"],
   subsets: ["latin"],
   display: "swap",
 });
@@ -31,12 +33,19 @@ export const metadata: Metadata = {
   title: "Cozi Handmade | Handcrafted Woolwork & Knits",
   description:
     "Beautifully handcrafted duvets, baby clothing, handbags, purses, scarves and blankets, every stitch made with love by skilled women artisans.",
+  icons: {
+    icon: { url: "/cozihandmade-favicon.svg", type: "image/svg+xml" },
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // Android: the on-screen keyboard shrinks the page instead of sliding over
+  // it, so the browser can scroll any field above the keyboard. iOS ignores
+  // this; components/KeyboardAware handles both.
+  interactiveWidget: "resizes-content",
 };
 
 export default async function RootLayout({
@@ -48,12 +57,21 @@ export default async function RootLayout({
   const categories = await getStockedCategories(supabase);
 
   return (
-    <html lang="en" className={`${cormorant.variable} ${jost.variable}`}>
-      <body className="min-h-screen flex flex-col bg-cream text-deep-brown antialiased">
+    // suppressHydrationWarning: the <head> script below may add data-intro to
+    // <html> before React hydrates; that attribute is intentional.
+    <html lang="en" className={poppins.variable} suppressHydrationWarning>
+      <head>
+        {/* "Private access" intro: decide before first paint whether to show
+            it (first visit to "/" only), so the store never flashes first.
+            Tiny, synchronous, and wrapped in try/catch. See lib/intro.ts. */}
+        <script dangerouslySetInnerHTML={{ __html: introPreflightScript() }} />
+      </head>
+      <body className="min-h-screen flex flex-col bg-cream text-brown antialiased">
         <AuthProvider>
         <CurrencyProvider>
         <CartProvider>
-          {/* Top bar — always visible */}
+          {/* Home-only dark trust strip, then the sticky header */}
+          <TrustBar />
           <Navbar categories={categories.map((c) => ({ id: c.id, name: c.name }))} />
 
           {/* Page content. No bottom-nav padding here: MobileFooterCredit below
@@ -61,10 +79,10 @@ export default async function RootLayout({
               left a band of dead cream at the end of every page. */}
           <main className="flex-1">{children}</main>
 
-          {/* Desktop footer — hidden on mobile (bottom nav handles navigation) */}
-          <div className="hidden lg:block">
+          {/* Footer: compact on phones, full from lg. Not on phone checkout. */}
+          <FooterGate>
             <Footer />
-          </div>
+          </FooterGate>
 
           {/* Bottom-of-page clearance and, on the homepage, the build credit.
               See MobileFooterCredit for why it varies by route. */}
@@ -78,6 +96,9 @@ export default async function RootLayout({
 
           {/* Slide-in cart drawer — every page */}
           <CartDrawer />
+
+          {/* Keeps the field being typed in above the phone keyboard */}
+          <KeyboardAware />
         </CartProvider>
         </CurrencyProvider>
         </AuthProvider>

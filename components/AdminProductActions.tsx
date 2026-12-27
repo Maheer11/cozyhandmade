@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
+import ViewOnSiteLink from "@/components/admin/ViewOnSiteLink";
 
 function DeleteModal({
   productName,
@@ -119,6 +120,7 @@ export default function AdminProductActions({
   return (
     <>
       <div className="flex items-center justify-end gap-2">
+        <ViewOnSiteLink href={`/products/${productId}`} />
         <Link
           href={`/admin/products/${productId}/edit`}
           className="px-3 py-1.5 text-xs font-medium text-gray-600 bg-gray-100

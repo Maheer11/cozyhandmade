@@ -54,11 +54,11 @@ export async function DELETE(
     // database won't stop this delete on its own — it would just leave
     // those products with a category id that no longer resolves to
     // anything. Block it here instead.
-    const [{ count: productCount }, { count: customCount }] = await Promise.all([
-      db.from("products").select("id", { count: "exact", head: true }).eq("category", id),
-      db.from("custom_products").select("id", { count: "exact", head: true }).eq("category", id),
-    ]);
-    const total = (productCount ?? 0) + (customCount ?? 0);
+    const { count: productCount } = await db
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("category", id);
+    const total = productCount ?? 0;
     if (total > 0) {
       return NextResponse.json(
         { error: `${total} product${total === 1 ? "" : "s"} still use this category. Move or delete them first.` },

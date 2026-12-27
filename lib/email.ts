@@ -28,6 +28,13 @@ interface SendEmailParams {
   subject: string;
   text: string;
   replyTo?: string;
+  /** Optional HTML part (signup emails). Order emails stay text-only. */
+  html?: string;
+  /** Optional sender override, e.g. the newsletter sender (EMAIL_FROM).
+   *  Defaults to RESEND_FROM_EMAIL, so existing callers are unchanged. */
+  from?: string;
+  /** Optional extra headers, e.g. List-Unsubscribe. */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -53,7 +60,7 @@ export function parseRecipients(raw: string | undefined | null): string[] {
  */
 export async function sendEmail(params: SendEmailParams): Promise<SendResult> {
   const apiKey = process.env.RESEND_API_KEY;
-  const from = process.env.RESEND_FROM_EMAIL;
+  const from = params.from || process.env.RESEND_FROM_EMAIL;
 
   if (!apiKey || !from) {
     console.warn("RESEND_API_KEY / RESEND_FROM_EMAIL not configured — skipping email send");
@@ -72,6 +79,8 @@ export async function sendEmail(params: SendEmailParams): Promise<SendResult> {
         to: params.to,
         subject: params.subject,
         text: params.text,
+        ...(params.html ? { html: params.html } : {}),
+        ...(params.headers ? { headers: params.headers } : {}),
         ...(params.replyTo ? { reply_to: params.replyTo } : {}),
       }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
@@ -99,12 +108,14 @@ export async function sendEmail(params: SendEmailParams): Promise<SendResult> {
    Supplied by the business owner. Do not invent or amend
    these — they are legal identifiers, not copy.
 ───────────────────────────────────────────────────────── */
-const BUSINESS = {
+export const BUSINESS = {
   name: "Cozihandmade",
   addressLines: ["5B Belmayne Avenue, Parkside", "Dublin 13, D13 E6TW, Ireland"],
   registrationNumber: "790221",
   contactEmail: "mahmudmaryam70@gmail.com",
-  phone: "+353 89 200 2517",
+  // No phone number: the owner chose not to show one to customers. The
+  // contact email above is the required means of contact, and WhatsApp
+  // (lib/social-links.ts) is offered on the site.
 } as const;
 
 // Replies go to the address the owner actually reads, not the technical
@@ -118,7 +129,6 @@ function businessBlock(): string {
     `  Company registration number: ${BUSINESS.registrationNumber}`,
     "",
     `  ${BUSINESS.contactEmail}`,
-    `  ${BUSINESS.phone}`,
   ].join("\n");
 }
 
@@ -126,11 +136,10 @@ function businessBlock(): string {
  * The statutory cancellation notice the EU Consumer Rights Directive
  * requires an order confirmation to carry.
  *
- * Unconditional by design. Every email this appears in is triggered by the
- * Stripe checkout, and everything sold through that checkout is standard
- * catalogue stock — bespoke commissions go through the /custom-order
- * enquiry form, which never reaches the cart or create-intent and so never
- * produces this email. There is therefore no item type to branch on.
+ * Everything sold through the cart checkout is standard catalogue stock, so
+ * every cart order's email carries this. Custom orders, paid through a payment
+ * link (/pay/<link>), don't: their email shows the owner's custom order terms
+ * instead (config/custom-order-terms.ts).
  *
  * Three details here are load-bearing and should not be trimmed as
  * boilerplate:
@@ -267,6 +276,15 @@ export interface OrderConfirmationParams {
   deliveryAddress: DeliveryAddress;
   estimatedDays: string;
   placedAt: Date;
+  /** Custom orders only: the owner's making time and the custom order terms
+   *  replace the stock delivery estimate and the stock cancellation text. */
+  customOrder?: CustomOrderEmailInfo;
+}
+
+export interface CustomOrderEmailInfo {
+  makingTime: string;
+  pickup: boolean;
+  terms: string;
 }
 
 export async function sendOrderConfirmationEmail(params: OrderConfirmationParams): Promise<SendResult> {
@@ -309,15 +327,19 @@ export async function sendOrderConfirmationEmail(params: OrderConfirmationParams
     "",
     "Paid by card via Stripe.",
     "",
-    "DELIVERING TO",
+    ...(params.customOrder?.pickup
+      ? ["PICKUP IN DUBLIN", "", "  We'll be in touch to arrange pickup when it's ready."]
+      : ["DELIVERING TO", "", addressBlock(params.deliveryAddress)]),
     "",
-    addressBlock(params.deliveryAddress),
-    "",
-    `  Estimated delivery: ${params.estimatedDays}`,
+    params.customOrder
+      ? `  Making time: ${params.customOrder.makingTime}`
+      : `  Estimated delivery: ${params.estimatedDays}`,
     "",
     RULE,
     "",
-    WITHDRAWAL_RIGHTS,
+    params.customOrder
+      ? ["CUSTOM ORDER TERMS", "", params.customOrder.terms.trim() || "  (not added yet)"].join("\n")
+      : WITHDRAWAL_RIGHTS,
     "",
     RULE,
     "",
@@ -399,6 +421,7 @@ export interface AdminNewOrderParams {
   deliveryAddress: DeliveryAddress;
   estimatedDays: string;
   placedAt: Date;
+  customOrder?: CustomOrderEmailInfo;
 }
 
 export async function sendAdminNewOrderEmail(params: AdminNewOrderParams): Promise<SendResult> {
@@ -409,7 +432,7 @@ export async function sendAdminNewOrderEmail(params: AdminNewOrderParams): Promi
     .trim() || "Unknown";
 
   const text = [
-    "New order received.",
+    params.customOrder ? "A custom order has been paid." : "New order received.",
     "",
     `  Order      #${ref}`,
     `  Placed     ${params.placedAt.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}`,
@@ -420,11 +443,13 @@ export async function sendAdminNewOrderEmail(params: AdminNewOrderParams): Promi
     "",
     itemLines(params.items, params.currency),
     "",
-    "DELIVERING TO",
+    ...(params.customOrder?.pickup
+      ? ["PICKUP IN DUBLIN"]
+      : ["DELIVERING TO", "", addressBlock(params.deliveryAddress)]),
     "",
-    addressBlock(params.deliveryAddress),
-    "",
-    `  Shipping charged: ${formatMoney(params.shipping, params.currency)} (${params.estimatedDays})`,
+    params.customOrder
+      ? `  Shipping charged: ${formatMoney(params.shipping, params.currency)} · Making time: ${params.customOrder.makingTime}`
+      : `  Shipping charged: ${formatMoney(params.shipping, params.currency)} (${params.estimatedDays})`,
     "",
     "Mark as shipped in the dashboard when it goes out.",
   ].join("\n");
@@ -433,5 +458,62 @@ export async function sendAdminNewOrderEmail(params: AdminNewOrderParams): Promi
     to: params.to,
     subject: `New order: ${formatMoney(params.total, params.currency)} · ${customerName}`,
     text,
+  });
+}
+
+/* ─────────────────────────────────────────────────────────
+   CUSTOM ORDER REQUEST — to the shop, from /custom-order
+───────────────────────────────────────────────────────── */
+export interface CustomOrderRequestParams {
+  to: string[];
+  name: string;
+  email: string;
+  /** International format, or "" when not given. */
+  whatsapp: string;
+  reference: string;
+  /** "Piece: …" lines of what they asked for. */
+  lines: string[];
+  /** The request in the admin. null when it couldn't be saved. */
+  adminUrl: string | null;
+  receivedAt: Date;
+}
+
+/**
+ * Tells the shop about a new custom order request, with a link that opens it.
+ * Replying goes to the customer.
+ */
+export async function sendCustomOrderRequestEmail(params: CustomOrderRequestParams): Promise<SendResult> {
+  if (params.to.length === 0) {
+    console.warn("No ORDER_NOTIFICATION_EMAILS / ADMIN_EMAIL configured — custom order request email not sent");
+    return { sent: false, error: "No recipients configured" };
+  }
+  const text = [
+    "New custom order request.",
+    "",
+    ...(params.adminUrl
+      ? ["Set the price and send the payment link:", params.adminUrl]
+      : [
+          "This request could NOT be saved in the admin, so this email is the only",
+          "copy. Use Custom orders → New payment link and type it in.",
+        ]),
+    "",
+    `  Reference  ${params.reference}`,
+    `  Name       ${params.name}`,
+    `  Email      ${params.email}`,
+    `  WhatsApp   ${params.whatsapp || "not given"}`,
+    `  Received   ${params.receivedAt.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Dublin" })}`,
+    "",
+    "WHAT THEY'D LIKE MADE",
+    "",
+    ...params.lines.flatMap((line) => line.split("\n")).map((line) => `  ${line}`),
+    "",
+    "Reply to this email to reach them.",
+  ].join("\n");
+
+  return sendEmail({
+    to: params.to,
+    subject: `Custom order request · ${params.name}`,
+    text,
+    replyTo: params.email,
   });
 }
