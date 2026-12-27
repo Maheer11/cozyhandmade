@@ -101,7 +101,7 @@ sizes don't grow. Up to 1631px nothing changes.
 - **Home, as built (owner's pick, 2026-12-26: option D "fashion shop",
   replaces the lines below and the mobile hero note):** one set of sections
   for phones and desktop, photos edge to edge, flat square-cornered tiles,
-  caps headings. Order: header (unchanged) → SHOP | MADE FOR YOU links →
+  caps headings. Order: header (unchanged) → SHOP | MADE FOR YOU buttons (below lg only) →
   campaign hero (photo + orange block, h1 "Your piece, your colours", desktop
   3/5 + 2/5) → shop by category (Admin → Categories; phones: plain boxes that
   are the links, plus "Shop all", no photos or heading) → in stock now (sideways
