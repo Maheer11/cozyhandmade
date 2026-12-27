@@ -12,7 +12,7 @@ import { isBottomNavHidden } from "@/components/BottomNav";
  * bubble only floats there on pages where that bar steps aside (product detail
  * and checkout) — otherwise it covered product names and links in the
  * two-column grid as the page scrolled. It then sits docked just above where
- * the bar would be. From lg it always floats in the corner.
+ * the bar would be. From lg it floats in the corner, except on the homepage.
  *
  * From lg to 1391px the page's side gutter is only 48px (see page-container),
  * so the bubble shrinks to 40px, 4px in from the edge, to sit entirely inside
@@ -23,6 +23,8 @@ import { isBottomNavHidden } from "@/components/BottomNav";
 export default function FloatingWhatsApp() {
   const pathname = usePathname();
   const inBottomNav = !isBottomNavHidden(pathname);
+  // Not on the homepage (owner, 2026-12-27). Phones keep Chat in the bottom nav.
+  if (pathname === "/") return null;
   // The request and payment pages offer WhatsApp themselves, with the customer's
   // request or reference in the message; the bubble covered their fields.
   if (pathname === `/custom-order/${REQUEST_SLUG}` || pathname.startsWith("/pay/")) return null;
