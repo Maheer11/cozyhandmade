@@ -225,3 +225,22 @@ export async function removeTestSubscriber(email: string): Promise<void> {
   const { error } = await withNetworkRetry(() => testDb().from("subscribers").delete().eq("email", email));
   if (error) throw new Error(`Could not remove the test subscriber: ${error.message}`);
 }
+
+/** Adds reviews "<label> 1", "<label> 2"… to the TEST project's homepage. */
+export async function addTestReviews(label: string, count: number): Promise<void> {
+  const photos = ["/images/baby-blanket.jpg", "/images/tbk1.JPG", "/images/TB1.jpg"];
+  const { error } = await testDb().from("reviews").insert(
+    Array.from({ length: count }, (_, i) => ({
+      screenshot: photos[i % photos.length],
+      platform: i % 2 ? "instagram" : "whatsapp",
+      customer_label: `${label} ${i + 1}`,
+      display_order: -1000 + i,
+    })),
+  );
+  if (error) throw new Error(`Could not add the test reviews: ${error.message}`);
+}
+
+export async function removeTestReviews(label: string): Promise<void> {
+  const { error } = await withNetworkRetry(() => testDb().from("reviews").delete().like("customer_label", `${label} %`));
+  if (error) throw new Error(`Could not remove the test reviews: ${error.message}`);
+}
