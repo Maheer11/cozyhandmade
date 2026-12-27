@@ -17,12 +17,12 @@ export default function RequestSent({ payload, reference }: { payload: CustomReq
   }, []);
 
   return (
-    <div className="page-container max-w-xl py-12 text-center">
-      <h1 ref={headingRef} tabIndex={-1} className="break-words font-heading text-2xl font-semibold text-brown focus:outline-none">
+    <div className="page-container max-w-xl py-12 text-center lg:py-20">
+      <h1 ref={headingRef} tabIndex={-1} className="break-words font-heading text-2xl font-semibold text-brown focus:outline-none lg:text-[32px] lg:leading-[38px]">
         Thank you, {payload.name}.
       </h1>
       <p className="mt-3 font-body text-base text-brown">
-        We have your request. We&apos;ll send your price to <strong className="break-all">{payload.email}</strong>.
+        We have your request. We&apos;ll send your price to <strong className="[overflow-wrap:anywhere]">{payload.email}</strong>.
       </p>
       <p className="mt-6 font-body text-[13px] text-stone">Your reference</p>
       <p className="font-body text-xl font-semibold tracking-[0.1em] text-brown">{reference}</p>

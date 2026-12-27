@@ -697,12 +697,26 @@ html[data-intro="show"] body { overflow: hidden; }
 .cozi-tag {
   --tag-time: 0.4s;
   --tag-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tag-closed-width: 262px;
   --tag-open-width: min(100cqw - 32px, 480px);
   container-type: inline-size;
 }
 .cozi-tag__hang { transform-origin: 50% 0; }
+/* Desktop: bigger, and hung over the wall on the right of the photo. The hang
+   is as wide as the open tag, so the string stays put when it unfolds. */
+@media (min-width: 64rem) {
+  .cozi-tag {
+    --tag-closed-width: 372px;
+    --tag-open-width: 520px;
+  }
+  .cozi-tag__hang {
+    width: var(--tag-open-width);
+    margin-left: auto;
+    margin-right: 7cqw;
+  }
+}
 .cozi-tag__card {
-  width: 262px;
+  width: var(--tag-closed-width);
   transition: width var(--tag-time) var(--tag-ease);
 }
 .cozi-tag[data-open="true"] .cozi-tag__card { width: var(--tag-open-width); }

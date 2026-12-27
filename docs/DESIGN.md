@@ -128,8 +128,16 @@ sizes don't grow. Up to 1631px nothing changes.
   piece" opens `/custom-order/request`: a Cozi receipt of what they typed
   (logo, torn-paper edge, no product photo, no sizes or other choices),
   editable in place, then "Your details" and "Send request". Nothing is paid
-  there (see "Custom orders" below). "Made for you" and
-  "The bespoke process" are desktop only. Reviews are
+  there (see "Custom orders" below).
+  **Desktop follows the phone (owner, 2026-12-26; replaces the orange campaign
+  hero, category photos, bespoke process and made for you sections above):**
+  the same sections in the same order at every size. From lg the tag is larger
+  (372px closed, 520px open) and hangs over the wall on the right, so the
+  basket shows on the left; the section is 700 to 760px tall, so opening the
+  form doesn't push the page down. Categories are boxes without photos at every
+  size (one row from md). The request page has the receipt on the left (stays
+  in view) and "Your details" on the right. `CampaignHero`, `HomeBespoke` and
+  `MadeForYou` are kept in the code but not used on the homepage. Reviews are
   `components/home/HomeReviews` (one row of same-size cards, arrows from lg,
   full view in a native dialog); /products keeps `SocialProofSection`.
 - **Custom orders, as built (owner's decisions, 2026-12-26):** no account
