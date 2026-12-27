@@ -2,6 +2,7 @@ import { test, expect, type Page, type FrameLocator } from "@playwright/test";
 import {
   resetTestData,
   seedProductStock,
+  SEED_PRODUCT_NAME,
   SEED_PRODUCT_STOCK,
   testCustomer,
   pendingOrders,
@@ -61,8 +62,9 @@ async function findCardFrame(page: Page, timeoutMs = 45_000): Promise<FrameLocat
 test("cart -> checkout -> Stripe test card -> real confirmed order", async ({ page }) => {
   await page.goto("/products");
 
-  // Open the first available product and add it to the cart.
-  await page.locator("a[href^='/products/']").first().click();
+  // Open the seed product (the one whose stock is checked below) by name: other
+  // test products can be listed before it.
+  await page.locator("a[href^='/products/']").filter({ hasText: SEED_PRODUCT_NAME }).first().click();
   await page.getByRole("button", { name: /add to bag/i }).click();
 
   // The storefront is already EUR for a fresh visitor: detectRegion's cascade
