@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import { config as loadEnv } from "dotenv";
 import path from "path";
-
+import { assertSafeBaseURL } from "./tests/e2e/safety";
 /**
  * E2E runs against the dedicated test Supabase project + TEST-mode Stripe
  * keys in .env.test — never .env.local, which points at production.
@@ -62,6 +62,7 @@ if (actualRef !== expectedRef) {
 }
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+assertSafeBaseURL(baseURL, process.env.E2E_ALLOW_REMOTE_BASE_URL === "1");
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -75,6 +76,9 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    // Service workers bypass context.route, so they'd slip past the
+    // network allowlist in tests/e2e/fixtures.ts.
+    serviceWorkers: "block",
   },
   projects: [
     // Checkout: one desktop browser, as before.
