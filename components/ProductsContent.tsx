@@ -7,7 +7,6 @@ import Image from "next/image";
 import ProductCard from "@/components/ProductCard";
 import BottomSheet from "@/components/BottomSheet";
 import ScrollReveal from "@/components/ScrollReveal";
-import SocialProofSection, { type Review } from "@/components/SocialProofSection";
 import CategorySlider from "@/components/CategorySlider";
 import type { Product, Category } from "@/lib/products";
 import { matchRank } from "@/lib/product-search";
@@ -107,7 +106,7 @@ function FilterPill({
   );
 }
 
-function ProductsContentInner({ products, categories, reviews }: { products: Product[]; categories: Category[]; reviews: Review[] }) {
+function ProductsContentInner({ products, categories }: { products: Product[]; categories: Category[] }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const initialCategory = searchParams.get("category") ?? "all";
@@ -552,11 +551,6 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
         </div>
       </section>
 
-      {/* ══════════════════════════════════════════════
-          CUSTOMER STORIES
-      ══════════════════════════════════════════════ */}
-      <SocialProofSection reviews={reviews} />
-
       {/* Mobile bottom-sheet filters */}
       <BottomSheet open={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filter Products">
         <div className="space-y-6 pb-2">
@@ -614,10 +608,10 @@ function ProductsContentInner({ products, categories, reviews }: { products: Pro
   );
 }
 
-export default function ProductsContent({ products, categories, reviews }: { products: Product[]; categories: Category[]; reviews: Review[] }) {
+export default function ProductsContent({ products, categories }: { products: Product[]; categories: Category[] }) {
   return (
     <Suspense>
-      <ProductsContentInner products={products} categories={categories} reviews={reviews} />
+      <ProductsContentInner products={products} categories={categories} />
     </Suspense>
   );
 }

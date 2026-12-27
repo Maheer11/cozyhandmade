@@ -1,6 +1,5 @@
 import NewsletterForm from "@/components/NewsletterForm";
-import { type Review } from "@/components/SocialProofSection";
-import HomeReviews from "@/components/home/HomeReviews";
+import HomeReviews, { type Review } from "@/components/home/HomeReviews";
 import HomeFeaturedGrid from "@/components/HomeFeaturedGrid";
 import { type FeaturedPieceCardData } from "@/components/FeaturedPiecesSection";
 import { createClient } from "@/lib/supabase/server";

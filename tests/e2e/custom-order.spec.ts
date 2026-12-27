@@ -153,7 +153,10 @@ test("homepage tag with reduced motion: usable straight after the tap, no sway",
     button.click();
     await new Promise((done) => setTimeout(done, 0));
     const lines = [...tag.querySelectorAll(".cozi-tag__line")].map((el) => getComputedStyle(el).opacity);
-    return { sway, lines, moving: tag.getAnimations({ subtree: true }).length, width: tag.querySelector(".cozi-tag__card")!.clientWidth };
+    // globals.css cuts every duration to 0.01ms with reduced motion; those can
+    // still be listed for a frame, so only count what lasts over 1ms.
+    const moving = tag.getAnimations({ subtree: true }).filter((a) => Number(a.effect?.getComputedTiming().duration) > 1).length;
+    return { sway, lines, moving, width: tag.querySelector(".cozi-tag__card")!.clientWidth };
   });
   expect(state).toEqual({ sway: "none", lines: Array(7).fill("1"), moving: 0, width: 358 });
   await page.getByLabel(/I'd like a/).fill("Chunky throw");
