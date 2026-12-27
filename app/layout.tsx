@@ -91,7 +91,7 @@ export default async function RootLayout({
           {/* Mobile / tablet bottom nav — hidden on desktop */}
           <BottomNav />
 
-          {/* Floating WhatsApp chat button — every page */}
+          {/* Floating WhatsApp chat button — not on the homepage */}
           <FloatingWhatsApp />
 
           {/* Slide-in cart drawer — every page */}
