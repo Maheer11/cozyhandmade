@@ -41,9 +41,10 @@ async function expectNoSidewaysScroll(page: Page) {
 
 async function sendRequest(page: Page, name: string): Promise<string> {
   await page.goto("/custom-order/chunky-throw");
-  await page.getByRole("button", { name: "Medium" }).click();
-  await page.getByLabel("Your colours").fill("Wine red");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByLabel(/I'd like a/)).toHaveValue("Chunky throw");
+  await page.getByLabel(/Colours/).fill("Wine red");
+  await page.getByLabel(/Size/).fill("Medium");
+  await page.getByRole("link", { name: "Ask for this piece" }).click();
   await page.getByLabel("Your name").fill(name);
   await page.getByLabel("Email").fill("buyer@example.test");
   await page.getByLabel(/WhatsApp number/).fill("087 123 4567");
@@ -255,8 +256,10 @@ test("real Stripe test cards: declined, then paid, then paid in the admin", asyn
     await createLink(owner, "85");
     await customer.goto(`/pay/${(await customOrderFor(name))!.pay_token}`);
     await fillDetails(customer);
-    await customer.getByLabel("I agree to the custom order terms").check();
+    // The card form first: it moves the tick box down as it loads.
     const card = await findCardFrame(customer);
+    await expect(card.getByLabel("Security code")).toBeVisible();
+    await customer.getByLabel("I agree to the custom order terms").check();
     const payButton = customer.getByRole("button", { name: /^Pay / });
     await card.getByLabel("Card number").fill("4000000000000002");
     await card.getByLabel("Expiration date").fill("12/34");

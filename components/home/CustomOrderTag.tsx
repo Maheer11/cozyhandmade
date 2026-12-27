@@ -9,10 +9,11 @@ import { cn } from "@/components/ui/cn";
 import heroPhoto from "@/public/images/custom-order-hero.jpg";
 import CustomOrderButton from "./CustomOrderButton";
 
-// Top of the homepage at every size (owner's design, 2026-12-26). Phones: the
-// tag hangs in the middle. Desktop (lg): larger, over the wall on the right, so
-// the basket stays in view. A small "Have it made for you" tag hanging on a string over a
-// photo of the Moses basket. "Make custom order" unfolds the tag into the form;
+// Top of the homepage at every size (owner's design, 2026-12-26), and the whole
+// /custom-order page, where it starts open. Phones: the tag hangs in the
+// middle. Desktop (lg): larger, over the wall on the right, so the basket stays
+// in view. A small "Have it made for you" tag hanging on a string over a photo
+// of the Moses basket. "Make custom order" unfolds the tag into the form;
 // the X folds it back. The customer TYPES what they want, line by line, so
 // nothing suggests a fixed product:
 //
@@ -23,7 +24,7 @@ import CustomOrderButton from "./CustomOrderButton";
 // opens /custom-order/request. Words, examples and limits: config/custom-order.ts.
 //
 // Open and closed: this file only sets data-open; the movement is all CSS
-// (.cozi-tag in app/globals.css). The server always sends the tag closed. If a
+// (.cozi-tag in app/globals.css). On the homepage the server sends it closed. If a
 // saved request is found in the browser (they came back to edit it), the tag
 // is shown open at once, without the movement. Folding it only hides the form,
 // so nothing typed is lost. The hidden half is inert + visibility: hidden, out
@@ -41,17 +42,23 @@ const ERROR_TEXT: Record<CustomRequestField, string> = {
 /** Where a form line comes in the drop-in order (0 = first). */
 const lineOrder = (i: number) => ({ "--line": i }) as CSSProperties;
 
-export default function CustomOrderTag() {
+export default function CustomOrderTag({ startOpen = false, startPiece = "" }: {
+  /** /custom-order: the form is already open, in the server's HTML too. */
+  startOpen?: boolean;
+  /** Filled in as the piece, unless they already typed a request. */
+  startPiece?: string;
+}) {
   const id = useId();
   // Coming back from the request page keeps what they typed. sessionStorage
   // only exists in the browser, so it's read after hydration.
   const isClient = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const [edited, setEdited] = useState<CustomRequest | null>(null);
   const saved = isClient ? loadRequest() : null;
-  const request = edited ?? saved ?? emptyRequest();
-  // null until they tap: open only if a saved request came back with them.
+  const request = edited ?? saved ?? { ...emptyRequest(), piece: startPiece };
+  // null until they tap: open on /custom-order, or if a saved request came back
+  // with them.
   const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? saved !== null;
+  const open = toggled ?? (startOpen || saved !== null);
   const formRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const [errors, setErrors] = useState<Partial<Record<CustomRequestField, boolean>>>({});

@@ -137,7 +137,12 @@ sizes don't grow. Up to 1631px nothing changes.
   form doesn't push the page down. Categories are boxes without photos at every
   size (one row from md). The request page has the receipt on the left (stays
   in view) and "Your details" on the right. `CampaignHero`, `HomeBespoke` and
-  `MadeForYou` are kept in the code but not used on the homepage. Reviews are
+  `MadeForYou` are kept in the code but not used on the homepage. **One custom order flow
+  (owner, 2026-12-27):** `/custom-order` is the same tag with the form already
+  open, no pieces or photos; old piece links (`/custom-order/<slug>`) open it
+  with the piece's name filled in. "Before you send" (the policy in four lines,
+  full text underneath) sits above "Send request"; both texts are in
+  `config/custom-order-terms.ts`. Reviews are
   `components/home/HomeReviews` (one row of same-size cards, arrows from lg,
   full view in a native dialog); /products keeps `SocialProofSection`.
 - **Custom orders, as built (owner's decisions, 2026-12-26):** no account

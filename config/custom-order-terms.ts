@@ -44,6 +44,14 @@ By paying, you confirm that you have read and agreed to this policy and to your 
 
 Contact: mahmudmaryam70@gmail.com`;
 
+/** The terms in short, read just before "Send request". Keep in step with the full terms above. */
+export const CUSTOM_ORDER_TERMS_SHORT: readonly string[] = [
+  "We agree the details and price with you first.",
+  "Your price is held for 7 days. You pay in full before making starts.",
+  "One adjustment is included before your piece is finished.",
+  "If you cancel after making starts, we keep what has already been spent and refund the rest.",
+];
+
 /** True when payment links must be refused: live site, no terms yet. */
 export function customOrderTermsMissing(): boolean {
   return process.env.NODE_ENV === "production" && !CUSTOM_ORDER_TERMS.trim();
