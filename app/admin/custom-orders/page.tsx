@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { STATUS_STYLE, statusLabel, timeAgo } from "@/lib/custom-order/admin-labels";
-import type { CustomOrderRow } from "@/lib/custom-order/orders";
+import { amountsFor, type CustomOrderRow } from "@/lib/custom-order/orders";
 import { eur } from "@/lib/custom-order/messages";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -11,6 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const FILTERS = [
   { key: "waiting", label: "Waiting", status: "requested" },
   { key: "sent", label: "Link sent", status: "link_sent" },
+  { key: "half", label: "Half paid", status: "half_paid" },
   { key: "paid", label: "Paid", status: "paid" },
   { key: "all", label: "All", status: null },
 ] as const;
@@ -78,7 +79,7 @@ export default async function AdminCustomOrdersPage({ searchParams }: PageProps<
                   <span className="shrink-0 text-right">
                     <span className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_STYLE[o.status]}`}>{statusLabel(o)}</span>
                     {o.item_price != null && o.delivery_price != null && (
-                      <span className="mt-1 block text-sm tabular-nums text-gray-700">{eur(Number(o.item_price) + Number(o.delivery_price))}</span>
+                      <span className="mt-1 block text-sm tabular-nums text-gray-700">{o.status === "half_paid" ? `${eur(amountsFor(o, "rest")?.totalEUR ?? 0)} left` : eur(Number(o.item_price) + Number(o.delivery_price))}</span>
                     )}
                   </span>
                 </Link>

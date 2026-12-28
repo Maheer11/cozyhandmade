@@ -31,7 +31,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
     if (!result.ok) {
       return NextResponse.json({ error: result.error, code: result.code, payment_intent_id: result.paymentIntentId }, { status: result.status });
     }
-    return NextResponse.json({ client_secret: result.clientSecret, payment_intent_id: result.paymentIntentId });
+    return NextResponse.json({ client_secret: result.clientSecret, payment_intent_id: result.paymentIntentId, price_version: result.priceVersion });
   } catch (err) {
     console.error("pay/intent route error:", err);
     return NextResponse.json({ error: "Could not start payment. Please try again.", code: "error" }, { status: 500 });

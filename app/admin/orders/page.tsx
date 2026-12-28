@@ -1,5 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import AdminOrderStatus from "@/components/AdminOrderStatus";
+import { eur } from "@/lib/custom-order/messages";
+import { amountsFor, type CustomOrderRow } from "@/lib/custom-order/orders";
 
 type OrderRow = {
   id: string;
@@ -18,6 +20,10 @@ export default async function AdminOrdersPage() {
     .from("orders")
     .select("*, order_items(product_name, quantity, unit_price)")
     .order("created_at", { ascending: false }) as { data: OrderRow[] | null };
+
+  // Custom orders with only the first half paid: warn before they're shipped.
+  const { data: halfPaid } = await db.from("custom_orders").select("*").eq("status", "half_paid") as { data: CustomOrderRow[] | null };
+  const leftToPay = new Map((halfPaid ?? []).map((o) => [o.order_id, amountsFor(o, "rest")?.totalEUR ?? 0]));
 
   return (
     <div className="p-8">
@@ -81,6 +87,11 @@ export default async function AdminOrdersPage() {
                     {/* Amount */}
                     <td className="px-5 py-4 font-semibold text-gray-900 whitespace-nowrap">
                       €{order.total_amount.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      {leftToPay.has(order.id) && (
+                        <a href={`/admin/custom-orders/${order.id}`} className="mt-1 block text-xs font-medium text-[#8B2035] underline underline-offset-2">
+                          Half paid, {eur(leftToPay.get(order.id)!)} left
+                        </a>
+                      )}
                     </td>
 
                     {/* Status dropdown */}

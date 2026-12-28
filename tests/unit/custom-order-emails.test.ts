@@ -43,6 +43,23 @@ describe("order emails", () => {
     }
   });
 
+  it("half paid, then the rest: both people see what was paid and what is left", async () => {
+    const info = { makingTime: "2 weeks", pickup: false, terms: "T" };
+    const first = { ...base, shipping: 0, total: 42.5, customOrder: { ...info, split: { part: "half" as const, orderTotal: 97, left: 54.5 } } };
+    const rest = { ...base, total: 54.5, customOrder: { ...info, split: { part: "rest" as const, orderTotal: 97, left: 0 } } };
+    await sendOrderConfirmationEmail(first);
+    await sendAdminNewOrderEmail(first);
+    await sendOrderConfirmationEmail(rest);
+    await sendAdminNewOrderEmail(rest);
+    const [toCustomer, toShop, toCustomer2, toShop2] = sent.map((m) => m.text);
+    expect(toCustomer).toMatch(/Order total +€97\.00\n +Paid today +€42\.50\n +Left to pay +€54\.50/);
+    expect(toShop).toMatch(/Left +€54\.50/);
+    expect(toShop).toContain("Don't ship it before that is paid.");
+    expect(toCustomer2).toMatch(/Paid before +€42\.50\n +Paid today +€54\.50\n +Paid in full/);
+    expect(toShop2).toContain("now paid in full");
+    expect(toShop2).toContain("Mark as shipped");
+  });
+
   it("a normal order's email keeps its delivery time and cancellation rights", async () => {
     await sendOrderConfirmationEmail(base);
     expect(sent[0].text).toContain("Estimated delivery: 7-14 business days");

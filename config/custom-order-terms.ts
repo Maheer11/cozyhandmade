@@ -1,9 +1,9 @@
 // The terms a customer agrees to when they pay for a custom order. Shown on the
 // payment page (/pay/<link>) and included in the order confirmation email.
 //
-// The owner's own custom order policy (2026-12-26), changed on 2026-12-27 from a
-// 50% deposit to full payment up front. Plain text: line breaks are kept as
-// they are, on the page and in the email. Don't add the shop's 14-day
+// The owner's own custom order policy (2026-12-26). Payment is in full, or
+// 50% upfront and the rest when it's ready to ship, if the owner allows it for
+// that order (owner, 2026-12-28). Plain text: line breaks are kept as they are, on the page and in the email. Don't add the shop's 14-day
 // cancellation text or 30-day returns promise: those are for stock items.
 //
 // While this is empty, the live site refuses to create payment links or take
@@ -14,7 +14,7 @@ export const CUSTOM_ORDER_TERMS = `Thank you for ordering a custom piece. Every 
 Before I start, we agree the details in writing: size (with measurements), colour, strap or handle style, and any extras. Your written confirmation of the brief is your order.
 
 2. PRICE AND PAYMENT
-Your price is valid for 7 days. You pay the full price before I start. This secures your slot and covers materials.
+Your price is valid for 7 days. You can pay in full, or, if your payment link offers it, pay 50% upfront and complete the payment once your piece is done and ready to be shipped. Your first payment secures your slot and covers materials.
 
 3. TIMELINE
 Your estimated making time is shown with your price, and starts from the date I receive your payment. If anything changes, I will tell you promptly. Rush orders may carry an extra fee, which we agree before you pay.
@@ -47,7 +47,7 @@ Contact: mahmudmaryam70@gmail.com`;
 /** The terms in short, read just before "Send request". Keep in step with the full terms above. */
 export const CUSTOM_ORDER_TERMS_SHORT: readonly string[] = [
   "We agree the details and price with you first.",
-  "Your price is held for 7 days. You pay in full before making starts.",
+  "Your price is held for 7 days. You can pay in full, or, if your payment link offers it, pay 50% upfront and the rest once it is done and ready to be shipped.",
   "One adjustment is included before your piece is finished.",
   "If you cancel after making starts, we keep what has already been spent and refund the rest.",
 ];

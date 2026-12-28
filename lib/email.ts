@@ -285,13 +285,22 @@ export interface CustomOrderEmailInfo {
   makingTime: string;
   pickup: boolean;
   terms: string;
+  /** Only when the order is paid in two parts. */
+  split?: { part: "half" | "rest"; orderTotal: number; left: number };
 }
 
 export async function sendOrderConfirmationEmail(params: OrderConfirmationParams): Promise<SendResult> {
   const ref = orderRef(params.orderId);
   const firstName = params.deliveryAddress.firstName?.trim() || "there";
 
-  const totals = [
+  const split = params.customOrder?.split;
+  const totals = split ? [
+    `  Order total       ${formatMoney(split.orderTotal, params.currency)}`,
+    ...(split.part === "rest" ? [`  Paid before       ${formatMoney(split.orderTotal - params.total, params.currency)}`] : []),
+    `  Paid today        ${formatMoney(params.total, params.currency)}`,
+    split.part === "half" ? `  Left to pay       ${formatMoney(split.left, params.currency)}` : "  Paid in full",
+    ...(split.part === "half" ? ["", "  We'll send you a link for the rest when your piece is ready."] : []),
+  ] : [
     `  Subtotal          ${formatMoney(params.subtotal, params.currency)}`,
     `  Shipping          ${formatMoney(params.shipping, params.currency)}`,
     `  Total paid        ${formatMoney(params.total, params.currency)}`,
@@ -311,8 +320,9 @@ export async function sendOrderConfirmationEmail(params: OrderConfirmationParams
   const text = [
     `Hi ${firstName},`,
     "",
-    "Thank you for your order. Every piece is made by hand, and yours is now",
-    "being prepared with care.",
+    ...(split?.part === "rest"
+      ? ["Thank you. Your piece is finished and now paid in full."]
+      : ["Thank you for your order. Every piece is made by hand, and yours is now", "being prepared with care."]),
     "",
     RULE,
     `ORDER #${ref}`,
@@ -331,7 +341,9 @@ export async function sendOrderConfirmationEmail(params: OrderConfirmationParams
       ? ["PICKUP IN DUBLIN", "", "  We'll be in touch to arrange pickup when it's ready."]
       : ["DELIVERING TO", "", addressBlock(params.deliveryAddress)]),
     "",
-    params.customOrder
+    split?.part === "rest"
+      ? params.customOrder?.pickup ? "  It's ready to collect." : "  We'll email you when it's on its way."
+      : params.customOrder
       ? `  Making time: ${params.customOrder.makingTime}`
       : `  Estimated delivery: ${params.estimatedDays}`,
     "",
@@ -350,7 +362,7 @@ export async function sendOrderConfirmationEmail(params: OrderConfirmationParams
     "Questions about your order? Reply to this email and we'll help.",
   ].join("\n");
 
-  return sendEmail({ to: params.to, subject: `Order confirmed: #${ref}`, text, replyTo: REPLY_TO });
+  return sendEmail({ to: params.to, subject: split?.part === "rest" ? `Payment complete: #${ref}` : `Order confirmed: #${ref}`, text, replyTo: REPLY_TO });
 }
 
 /* ─────────────────────────────────────────────────────────
@@ -431,12 +443,21 @@ export async function sendAdminNewOrderEmail(params: AdminNewOrderParams): Promi
     .join(" ")
     .trim() || "Unknown";
 
+  const split = params.customOrder?.split;
   const text = [
-    params.customOrder ? "A custom order has been paid." : "New order received.",
+    split?.part === "half" ? "The first half of a custom order has been paid. You can start making it."
+      : split ? "The rest of a custom order has been paid. It's now paid in full."
+      : params.customOrder ? "A custom order has been paid." : "New order received.",
     "",
     `  Order      #${ref}`,
     `  Placed     ${params.placedAt.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" })}`,
-    `  Total      ${formatMoney(params.total, params.currency)}`,
+    ...(split
+      ? [
+          `  Paid now   ${formatMoney(params.total, params.currency)}`,
+          `  Total      ${formatMoney(split.orderTotal, params.currency)}`,
+          ...(split.left > 0 ? [`  Left       ${formatMoney(split.left, params.currency)}`] : []),
+        ]
+      : [`  Total      ${formatMoney(params.total, params.currency)}`]),
     `  Customer   ${customerName} · ${params.deliveryAddress.email ?? "no email on file"}`,
     "",
     "ITEMS",
@@ -447,16 +468,20 @@ export async function sendAdminNewOrderEmail(params: AdminNewOrderParams): Promi
       ? ["PICKUP IN DUBLIN"]
       : ["DELIVERING TO", "", addressBlock(params.deliveryAddress)]),
     "",
-    params.customOrder
+    split
+      ? `  Making time: ${params.customOrder?.makingTime}`
+      : params.customOrder
       ? `  Shipping charged: ${formatMoney(params.shipping, params.currency)} · Making time: ${params.customOrder.makingTime}`
       : `  Shipping charged: ${formatMoney(params.shipping, params.currency)} (${params.estimatedDays})`,
     "",
-    "Mark as shipped in the dashboard when it goes out.",
+    split?.part === "half"
+      ? "When it's finished, open Admin > Custom orders and tap \"Ready: ask for the rest\". Don't ship it before that is paid."
+      : "Mark as shipped in the dashboard when it goes out.",
   ].join("\n");
 
   return sendEmail({
     to: params.to,
-    subject: `New order: ${formatMoney(params.total, params.currency)} · ${customerName}`,
+    subject: `${split?.part === "half" ? "First half paid" : split ? "Rest paid" : "New order"}: ${formatMoney(params.total, params.currency)} · ${customerName}`,
     text,
   });
 }

@@ -1,11 +1,11 @@
 // A custom order from payment link to paid, against the real TEST database and
-// migration 024. Stripe is a stand-in (tests/unit/helpers/fakeStripe), but the
+// migrations 024 and 026. Stripe is a stand-in (tests/unit/helpers/fakeStripe), but the
 // webhook's signature check is the real one. No email is sent.
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseQuote, type CustomOrderRow } from "@/lib/custom-order/orders";
-import { cancelCustomOrder, saveQuote, startPayment } from "@/lib/custom-order/payments";
+import { cancelCustomOrder, requestRest, saveQuote, startPayment } from "@/lib/custom-order/payments";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { FakeStripe, signedEvent } from "../unit/helpers/fakeStripe";
 
@@ -37,16 +37,16 @@ describe.skipIf(!hasDb)("custom order payment, real test database", () => {
     if ("error" in q) throw new Error(q.error);
     return q.value;
   };
-  async function linked(): Promise<CustomOrderRow> {
+  async function linked(patch: object = {}): Promise<CustomOrderRow> {
     const { data, error } = await db.from("custom_orders").insert({ customer_name: "Integration test", piece_name: "Test throw" }).select("*").single();
     if (error) throw new Error(error.message);
     orders.push(data.id);
-    const saved = await saveQuote(db, () => stripe.asStripe(), data as CustomOrderRow, quote());
+    const saved = await saveQuote(db, () => stripe.asStripe(), data as CustomOrderRow, quote(patch));
     if (!saved.ok) throw new Error(saved.error);
     return saved.row;
   }
-  async function press(row: CustomOrderRow, cents = 9710) {
-    const res = await startPayment(db, stripe.asStripe(), row.pay_token!, { ship, expectedTotalCents: cents, priceVersion: row.price_version });
+  async function press(row: CustomOrderRow, cents = 9710, half = false) {
+    const res = await startPayment(db, stripe.asStripe(), row.pay_token!, { ship, expectedTotalCents: cents, priceVersion: row.price_version, half });
     if (res.ok) intents.push(res.paymentIntentId);
     return res;
   }
@@ -116,6 +116,29 @@ describe.skipIf(!hasDb)("custom order payment, real test database", () => {
     stripe.pay(second.paymentIntentId);
     await webhook("a", second.paymentIntentId);
     expect((await db.from("orders").select("total_amount").eq("id", row.id).single()).data).toEqual({ total_amount: 112 });
+  }, 60_000);
+
+  it("half now, the rest later: one order, two payments, paid in full at the end", async () => {
+    const row = await linked({ allowSplit: true });
+    const first = await press(row, 4255, true);
+    if (!first.ok) throw new Error(first.error);
+    stripe.pay(first.paymentIntentId);
+    expect((await webhook("a", first.paymentIntentId)).status).toBe(200);
+    await webhook("a2", first.paymentIntentId);
+    expect(await get(row.id)).toMatchObject({ status: "half_paid", deposit_amount: 42.55, deposit_intent_id: first.paymentIntentId, payment_intent_id: null, order_id: row.id });
+    expect((await db.from("orders").select("total_amount").eq("id", row.id).single()).data).toEqual({ total_amount: 97.1 });
+    expect(await press(await get(row.id), 5455)).toMatchObject({ ok: false, code: "half_paid" });
+
+    expect(await requestRest(db, await get(row.id))).toMatchObject({ ok: true });
+    const second = await press(await get(row.id), 5455);
+    if (!second.ok) throw new Error(second.error);
+    stripe.pay(second.paymentIntentId);
+    await webhook("b", second.paymentIntentId);
+    await webhook("b2", second.paymentIntentId);
+    expect((await get(row.id)).status).toBe("paid");
+    expect(await orderCount(row.id)).toBe(1);
+    const { data: tx } = await db.from("transactions").select("amount").eq("order_id", row.id).order("amount");
+    expect(tx).toEqual([{ amount: 42.55 }, { amount: 54.55 }]);
   }, 60_000);
 
   it("wrong amount received: no order", async () => {
