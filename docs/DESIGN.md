@@ -156,6 +156,11 @@ sizes don't grow. Up to 1631px nothing changes.
   price in Admin → Custom orders and sends a private link, `/pay/<link>`, by
   email or WhatsApp. Links last 7 days; the same link always shows the current
   price. The paid order keeps the same reference and appears in Admin → Orders.
+  **Two payments (owner, 2026-12-28, migration 026):** "Let the customer pay in
+  two parts" (on by default per order) lets the customer choose full, or half
+  the piece price now and the rest with delivery when it's ready. After the
+  first half the price is locked; "Ready: ask for the rest" reopens the same
+  link for what is left, using the address already given (never shown there).
   `/pay` uses the checkout's slim header, fields and card form
   (`components/checkout/StripeCardForm`) with a burgundy button. Terms text:
   `config/custom-order-terms.ts` (empty = no payment links on the live site).

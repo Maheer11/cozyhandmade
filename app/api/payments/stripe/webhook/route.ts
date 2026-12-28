@@ -412,8 +412,13 @@ export async function POST(request: Request) {
     deliveryAddress.country,
   ).estimatedDays;
   const placedAt = new Date();
+  const customItem = pending.items[0] as { payment_part?: string; order_total?: number; left_to_pay?: number } | undefined;
+  const part = customItem?.payment_part;
   const customOrder = customOrderId
     ? {
+        ...(part === "half" || part === "rest"
+          ? { split: { part: part as "half" | "rest", orderTotal: customItem?.order_total ?? pending.total_amount, left: customItem?.left_to_pay ?? 0 } }
+          : {}),
         makingTime: (pending.items[0] as { making_time?: string } | undefined)?.making_time ?? "to be confirmed",
         pickup: pending.delivery_address?.delivery_method === "pickup",
         terms: CUSTOM_ORDER_TERMS,

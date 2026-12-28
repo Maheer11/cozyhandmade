@@ -4,7 +4,7 @@
 // and the card form. The amount charged is always read from the database when
 // Pay is pressed; this page only sends back the total it showed.
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Elements } from "@stripe/react-stripe-js";
 import type { StripeElementsOptionsMode } from "@stripe/stripe-js";
@@ -31,7 +31,13 @@ export interface PayView {
   itemEUR: number;
   deliveryEUR: number;
   totalEUR: number;
-  totalCents: number;
+  /** What "pay in full" charges now: everything, or the rest after the first half. */
+  dueEUR: number;
+  dueCents: number;
+  /** The first half, once paid. 0 before that. */
+  paidEUR: number;
+  /** Offered when the owner allows two payments and nothing is paid yet. */
+  half: { nowEUR: number; nowCents: number; laterEUR: number } | null;
   priceVersion: number;
   payBy: string;
 }
@@ -56,27 +62,49 @@ export default function PayFlow({ view }: { view: PayView }) {
   const [agreed, setAgreed] = useState(false);
   const [termsError, setTermsError] = useState("");
   const [paid, setPaid] = useState<{ amount: number; email: string } | null>(null);
+  const [wantsHalf, setWantsHalf] = useState(false);
+  const isRest = view.paidEUR > 0;
+  // The owner may switch "two parts" off while this page is open.
+  const half = wantsHalf ? view.half : null;
+  const nowEUR = half ? half.nowEUR : view.dueEUR;
+  const nowCents = half ? half.nowCents : view.dueCents;
+  // Changing between full and half gives the order a new version on the server;
+  // it is only good for the page version it came from.
+  const version = useRef({ page: view.priceVersion, now: view.priceVersion });
   const [elementsOptions] = useState<StripeElementsOptionsMode>(() => ({
     mode: "payment",
-    amount: view.totalCents,
+    amount: view.dueCents,
     currency: STRIPE_CHARGE_CURRENCY,
     paymentMethodTypes: ["card"],
     appearance: STRIPE_APPEARANCE,
   }));
 
+  if (paid && isRest) {
+    return (
+      <PayMessage
+        title="Thank you, you're all paid!"
+        body={`We've received ${eur(paid.amount)}. ${view.pickup ? "We'll be in touch to arrange pickup in Dublin." : "We'll send your piece and email you when it's on its way."}`}
+        reference={view.reference}
+      />
+    );
+  }
   if (paid) {
+    // From what was charged, not from what was ticked.
+    const left = Math.round((view.totalEUR - paid.amount) * 100) / 100;
     return (
       <PayMessage
         title={`Thank you, ${ship.firstName.trim()}!`}
         body={`We've received ${eur(paid.amount)} and your piece is in our hands. We'll email your confirmation to ${paid.email}.`}
         reference={view.reference}
       >
+        {left > 0 && <p className="mt-4 font-body text-sm font-semibold text-brown">{eur(left)} left to pay when it&apos;s ready. We&apos;ll send you the link.</p>}
         <p className="mt-4 font-body text-sm text-brown">Making time: {view.makingTime}</p>
       </PayMessage>
     );
   }
 
-  const fields = FIELDS.filter((f) => !(view.pickup && f.postOnly));
+  // The rest is sent to the address given with the first half.
+  const fields = isRest ? [] : FIELDS.filter((f) => !(view.pickup && f.postOnly));
   const errors = validateShip({ ...ship, country: view.country });
   const errorFor = (key: keyof ShipInfo) => (showAll || touched[key] ? errors[key] : undefined);
 
@@ -90,17 +118,21 @@ export default function PayFlow({ view }: { view: PayView }) {
   };
 
   const requestIntent = async (): Promise<IntentResult> => {
+    if (version.current.page !== view.priceVersion) version.current = { page: view.priceVersion, now: view.priceVersion };
     const res = await fetch(`/api/pay/${view.token}/intent`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ship, expected_total_cents: view.totalCents, price_version: view.priceVersion }),
+      body: JSON.stringify({ ship, expected_total_cents: nowCents, price_version: version.current.now, pay_half: !!half }),
     });
     const data = (await res.json().catch(() => null)) as
-      | { client_secret?: string; payment_intent_id?: string; error?: string; code?: string }
+      | { client_secret?: string; payment_intent_id?: string; price_version?: number; error?: string; code?: string }
       | null;
-    if (res.ok && data?.client_secret) return { ok: true, clientSecret: data.client_secret };
+    if (res.ok && data?.client_secret) {
+      if (data.price_version) version.current.now = data.price_version;
+      return { ok: true, clientSecret: data.client_secret };
+    }
     // The order moved on (new price, paid, cancelled, expired): show it as it is now.
-    if (data?.code && ["price_changed", "paid", "cancelled", "expired", "not_found"].includes(data.code)) router.refresh();
+    if (data?.code && ["price_changed", "paid", "half_paid", "cancelled", "expired", "not_found"].includes(data.code)) router.refresh();
     return { ok: false, error: data?.error ?? "Could not start payment. Please try again.", code: data?.code, paymentIntentId: data?.payment_intent_id };
   };
 
@@ -122,6 +154,15 @@ export default function PayFlow({ view }: { view: PayView }) {
               <dt>Total</dt>
               <dd data-testid="pay-total" className="tabular-nums">{eur(view.totalEUR)}</dd>
             </div>
+            {isRest && (
+              <>
+                <Row label="Already paid" value={`−${eur(view.paidEUR)}`} />
+                <div className="flex justify-between gap-3 text-base font-semibold">
+                  <dt>Left to pay</dt>
+                  <dd data-testid="pay-left" className="tabular-nums">{eur(view.dueEUR)}</dd>
+                </div>
+              </>
+            )}
           </dl>
           <p className="mt-3 text-xs leading-[18px] text-stone">
             Pay by {view.payBy}. Something not right?{" "}
@@ -132,7 +173,29 @@ export default function PayFlow({ view }: { view: PayView }) {
         </section>
 
         <div className="mt-8 lg:mt-0">
-          <h2 className={HEADING}>Your details</h2>
+          {view.half && (
+            <fieldset className="mb-8">
+              <legend className={HEADING}>How would you like to pay?</legend>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <PayChoice
+                  checked={!half}
+                  onChoose={() => setWantsHalf(false)}
+                  title="Pay in full"
+                  amount={eur(view.totalEUR)}
+                  note="Nothing more to pay later."
+                />
+                <PayChoice
+                  checked={!!half}
+                  onChoose={() => setWantsHalf(true)}
+                  title="Pay half now"
+                  amount={eur(view.half.nowEUR)}
+                  note={`Then ${eur(view.half.laterEUR)} when it's ready${view.deliveryEUR > 0 ? ", with delivery" : ""}.`}
+                />
+              </div>
+            </fieldset>
+          )}
+
+          {!isRest && <h2 className={HEADING}>Your details</h2>}
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             {fields.map((f) => (
               <Field
@@ -153,7 +216,14 @@ export default function PayFlow({ view }: { view: PayView }) {
           </div>
           <p className="mt-4 rounded-xl bg-peach px-4 py-3 font-body text-[13px] leading-[19px] text-brown">
             {view.pickup ? (
-              "You'll pick this up in Dublin. We'll message you when it's ready."
+              isRest ? "Your piece is ready. We'll arrange pickup in Dublin once this is paid." : "You'll pick this up in Dublin. We'll message you when it's ready."
+            ) : isRest ? (
+              <>
+                Your piece is ready. We&apos;ll send it to the address you gave with your first payment.{" "}
+                <a href={whatsappLink(`Hi Cozi! Could you change the delivery address on my custom order ${view.reference}?`)} target="_blank" rel="noopener noreferrer" className="font-semibold text-burgundy underline underline-offset-2">
+                  Ask us to change it
+                </a>
+              </>
             ) : (
               <>
                 Delivery country: <strong>{view.countryName}</strong>. The price is for this country.{" "}
@@ -167,8 +237,8 @@ export default function PayFlow({ view }: { view: PayView }) {
           <h2 className={`${HEADING} mb-4 mt-8`}>Payment</h2>
           <Elements stripe={getStripePromise()} options={elementsOptions}>
             <StripeCardForm
-              amountCents={view.totalCents}
-              formattedTotal={eur(view.totalEUR)}
+              amountCents={nowCents}
+              formattedTotal={eur(nowEUR)}
               orderRef={view.reference}
               requestIntent={requestIntent}
               beforePay={beforePay}
@@ -196,6 +266,29 @@ export default function PayFlow({ view }: { view: PayView }) {
         </div>
       </div>
     </div>
+  );
+}
+
+function PayChoice({ checked, onChoose, title, amount, note }: {
+  checked: boolean;
+  onChoose: () => void;
+  title: string;
+  amount: string;
+  note: string;
+}) {
+  return (
+    <label
+      className={`flex cursor-pointer items-start gap-3 rounded-tile bg-white p-4 font-body text-brown has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brown ${
+        checked ? "ring-2 ring-brown" : "ring-1 ring-stone"
+      }`}
+    >
+      <input type="radio" name="pay-part" checked={checked} onChange={onChoose} className="mt-0.5 h-5 w-5 shrink-0 accent-burgundy" />
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="mt-1 block text-lg font-semibold tabular-nums">{amount}</span>
+        <span className="mt-1 block text-[13px] leading-[19px] text-stone">{note}</span>
+      </span>
+    </label>
   );
 }
 

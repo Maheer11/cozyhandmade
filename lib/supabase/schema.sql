@@ -712,7 +712,7 @@ grant select, insert, update, delete on table public.subscribers to service_role
 create table public.custom_orders (
   id                uuid primary key default gen_random_uuid(),
   status            text not null default 'requested'
-                    check (status in ('requested','link_sent','paid','cancelled')),
+                    check (status in ('requested','link_sent','half_paid','paid','cancelled')),
   -- the request
   customer_name     text not null check (length(btrim(customer_name)) between 1 and 100),
   customer_email    text check (length(customer_email) <= 200),
@@ -738,6 +738,12 @@ create table public.custom_orders (
   payment_intent_id text unique,
   order_id          uuid unique references public.orders(id) on delete set null,
   link_emailed_at   timestamptz,
+  -- paid in two parts (migration 026)
+  allow_split          boolean not null default false,
+  deposit_amount       numeric(10,2) check (deposit_amount > 0),
+  deposit_intent_id    text unique,
+  deposit_paid_at      timestamptz,
+  balance_requested_at timestamptz,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   constraint custom_orders_link_is_complete check (
@@ -748,6 +754,8 @@ create table public.custom_orders (
       and making_time is not null and length(btrim(making_time)) > 0)),
   constraint custom_orders_status_needs_link check (
     status in ('requested','cancelled') or pay_token is not null),
+  constraint custom_orders_half_paid_has_deposit check (
+    status <> 'half_paid' or (deposit_amount is not null and deposit_intent_id is not null)),
   constraint custom_orders_pickup_is_free check (
     delivery_method is distinct from 'pickup' or delivery_price is null or delivery_price = 0)
 );
@@ -773,37 +781,73 @@ create function public.record_custom_order_payment(
   p_total_amount numeric, p_shipping_amount numeric,
   p_currency text, p_charged_amount numeric, p_delivery_address jsonb
 ) returns uuid language plpgsql security invoker set search_path to 'public' as $$
-declare v custom_orders%rowtype;
+declare
+  v custom_orders%rowtype;
+  v_full numeric;
+  v_half numeric;
 begin
   select * into v from custom_orders where id = p_custom_order_id for update;
   if not found then raise exception 'CUSTOM_ORDER_NOT_FOUND:%', p_custom_order_id; end if;
 
+  -- same payment again: no-op. While half paid, payment_intent_id is the second
+  -- payment, which isn't recorded yet, so only the first half counts as done.
+  if v.order_id is not null and (
+       (v.status in ('half_paid','paid') and p_payment_intent_id = v.deposit_intent_id)
+       or (v.status = 'paid' and p_payment_intent_id = v.payment_intent_id)) then
+    return v.order_id;
+  end if;
   if v.status = 'paid' then
-    if v.payment_intent_id = p_payment_intent_id and v.order_id is not null then
-      return v.order_id;                        -- same payment again: no-op
-    end if;
     raise exception 'CUSTOM_ORDER_ALREADY_PAID:%', p_custom_order_id;
   end if;
-  if v.status <> 'link_sent' then
+  if v.status not in ('link_sent','half_paid') then
     raise exception 'CUSTOM_ORDER_NOT_PAYABLE:% is %', p_custom_order_id, v.status;
   end if;
-  if p_currency is distinct from 'EUR'
-     or p_shipping_amount is distinct from v.delivery_price
-     or p_total_amount is distinct from v.item_price + v.delivery_price
-     or p_charged_amount is distinct from p_total_amount then
+  if p_currency is distinct from 'EUR' or p_charged_amount is distinct from p_total_amount then
+    raise exception 'CUSTOM_ORDER_AMOUNT_MISMATCH:%', p_custom_order_id;
+  end if;
+
+  v_full := v.item_price + v.delivery_price;
+  v_half := round(v.item_price / 2, 2);
+
+  -- The rest, once the first half is paid. Must be exactly what is left.
+  if v.status = 'half_paid' then
+    if v.order_id is null
+       or p_total_amount is distinct from v_full - v.deposit_amount
+       or p_shipping_amount is distinct from v.delivery_price then
+      raise exception 'CUSTOM_ORDER_AMOUNT_MISMATCH:%', p_custom_order_id;
+    end if;
+    insert into transactions (order_id, user_id, stripe_session_id, amount, currency, status, payment_channel, paid_at)
+    values (v.order_id, null, p_payment_intent_id, p_charged_amount, p_currency, 'success', 'stripe_card', now());
+    update custom_orders set status = 'paid', payment_intent_id = p_payment_intent_id where id = v.id;
+    return v.order_id;
+  end if;
+
+  -- The first payment: everything, or half the piece price if the owner allows it.
+  -- (coalesce: a missing amount must be refused, not skipped)
+  if not coalesce(p_total_amount = v_full and p_shipping_amount = v.delivery_price, false)
+     and not coalesce(v.allow_split and p_total_amount = v_half and p_shipping_amount = 0, false) then
     raise exception 'CUSTOM_ORDER_AMOUNT_MISMATCH:%', p_custom_order_id;
   end if;
 
   insert into orders (id, user_id, status, total_amount, subtotal_amount, shipping_amount, delivery_address)
-  values (v.id, null, 'processing', p_total_amount, v.item_price, v.delivery_price, p_delivery_address);
+  values (v.id, null, 'processing', v_full, v.item_price, v.delivery_price, p_delivery_address);
   insert into order_items (order_id, product_id, product_name, product_image, quantity, unit_price)
   values (v.id, null, v.description, null, 1, v.item_price);
   insert into transactions (order_id, user_id, stripe_session_id, amount, currency, status, payment_channel, paid_at)
   values (v.id, null, p_payment_intent_id, p_charged_amount, p_currency, 'success', 'stripe_card', now());
 
-  update custom_orders
-     set status = 'paid', payment_intent_id = p_payment_intent_id, order_id = v.id
-   where id = v.id;
+  if p_total_amount = v_full then
+    update custom_orders
+       set status = 'paid', payment_intent_id = p_payment_intent_id, order_id = v.id
+     where id = v.id;
+  else
+    -- payment_intent_id is emptied for the second payment.
+    update custom_orders
+       set status = 'half_paid', deposit_intent_id = p_payment_intent_id, deposit_amount = p_total_amount,
+           deposit_paid_at = now(), payment_intent_id = null, price_version = price_version + 1,
+           order_id = v.id, customer_email = coalesce(customer_email, nullif(p_delivery_address->>'email', ''))
+     where id = v.id;
+  end if;
   return v.id;
 end $$;
 

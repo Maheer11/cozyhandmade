@@ -4,8 +4,8 @@ import { customOrderTermsMissing } from "@/config/custom-order-terms";
 import PayFlow, { type PayView } from "@/components/custom-order/PayFlow";
 import PayMessage from "@/components/custom-order/PayMessage";
 import { countryLabel } from "@/lib/custom-order/country";
-import { linkDate } from "@/lib/custom-order/messages";
-import { customOrderAmounts, customOrderRef } from "@/lib/custom-order/orders";
+import { eur, linkDate } from "@/lib/custom-order/messages";
+import { amountsFor, customOrderAmounts, customOrderRef } from "@/lib/custom-order/orders";
 import { findByToken, payState } from "@/lib/custom-order/payments";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -34,6 +34,15 @@ export default async function PayPage({ params }: PageProps<"/pay/[token]">) {
   if (state === "paid") {
     return <PayMessage title="This order is paid" body="Thank you. We have your payment, and your confirmation email has the details." reference={reference} />;
   }
+  if (state === "half_paid") {
+    return (
+      <PayMessage
+        title="Your first half is paid"
+        body={`Thank you. We have your ${eur(Number(row.deposit_amount))}, and there is ${eur(amountsFor(row, "rest")?.totalEUR ?? 0)} left to pay. We'll message you when your piece is ready, and you can pay it on this same link.`}
+        reference={reference}
+      />
+    );
+  }
   if (state === "cancelled") {
     return <PayMessage title="This order was cancelled" body="Nothing can be paid here. If you'd still like your piece, message us." reference={reference} />;
   }
@@ -44,6 +53,9 @@ export default async function PayPage({ params }: PageProps<"/pay/[token]">) {
     return <PayMessage title="Payment isn't open yet" body="Message us and we'll let you know as soon as you can pay." reference={reference} />;
   }
 
+  const rest = row.status === "half_paid" ? amountsFor(row, "rest") : null;
+  const half = rest ? null : amountsFor(row, "half");
+  const due = rest ?? amounts;
   const view: PayView = {
     token,
     reference,
@@ -55,7 +67,10 @@ export default async function PayPage({ params }: PageProps<"/pay/[token]">) {
     itemEUR: amounts.subtotalEUR,
     deliveryEUR: amounts.shippingEUR,
     totalEUR: amounts.totalEUR,
-    totalCents: amounts.totalCents,
+    dueEUR: due.totalEUR,
+    dueCents: due.totalCents,
+    paidEUR: rest ? Number(row.deposit_amount) : 0,
+    half: half && { nowEUR: half.totalEUR, nowCents: half.totalCents, laterEUR: (amounts.totalCents - half.totalCents) / 100 },
     priceVersion: row.price_version,
     payBy: linkDate(row.link_expires_at),
   };

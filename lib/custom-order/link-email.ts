@@ -11,18 +11,20 @@ export function payUrl(siteUrl: string, token: string): string {
 }
 
 export function payLinkEmail(row: CustomOrderRow, siteUrl: string): { subject: string; html: string; text: string } {
+  const rest = row.status === "half_paid";
   const { html, text } = renderShell({
     siteUrl,
-    preheader: "Your price and secure payment link.",
+    preheader: rest ? "One last payment and it's yours." : "Your price and secure payment link.",
     eyebrow: `Custom order ${customOrderRef(row.id)}`,
-    heading: "Your piece is ready to order.",
-    paragraphs: [`Hi ${row.customer_name},`, "Here is what we agreed. We start making it once you've paid.", ...quoteLines(row)],
-    button: { label: "Review and pay", url: payUrl(siteUrl, row.pay_token ?? "") },
+    heading: rest ? "Your piece is finished." : "Your piece is ready to order.",
+    paragraphs: [`Hi ${row.customer_name},`, rest ? (row.delivery_method === "pickup" ? "Pay what is left, then we'll arrange pickup in Dublin." : "It's ready to ship. Pay what is left and we'll send it.") : "Here is what we agreed. We start making it once you've paid.", ...quoteLines(row)],
+    button: { label: rest ? "Pay the rest" : "Review and pay", url: payUrl(siteUrl, row.pay_token ?? "") },
     note: `This link works until ${linkDate(row.link_expires_at)}.`,
     fallbackLink: true,
-    closing: "Something not right? Reply to this email before you pay and we'll change it.",
+    closing: rest ? "Need to change something? Reply to this email before you pay." : "Something not right? Reply to this email before you pay and we'll change it.",
   });
-  return { subject: `Your Cozi custom order: price and payment link (${customOrderRef(row.id)})`, html, text };
+  const subject = rest ? "Your Cozi piece is finished: pay the rest" : "Your Cozi custom order: price and payment link";
+  return { subject: `${subject} (${customOrderRef(row.id)})`, html, text };
 }
 
 /** Emails the link and records when. Never throws. */

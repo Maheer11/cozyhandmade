@@ -6,10 +6,10 @@ import { normaliseCountry, splitCountry } from "@/lib/custom-order/country";
 import { payLinkEmail } from "@/lib/custom-order/link-email";
 import { customerWhatsAppUrl, payLinkWhatsAppMessage } from "@/lib/custom-order/messages";
 import {
-  LINK_DAYS, customOrderAmounts, defaultDescription, linkExpiry, parseEuro, parseQuote,
+  LINK_DAYS, amountsFor, customOrderAmounts, defaultDescription, linkExpiry, parseEuro, parseQuote, splitAmounts,
   type CustomOrderRow, type QuoteFields,
 } from "@/lib/custom-order/orders";
-import { cancelCustomOrder, extendLink, newPayToken, saveQuote, startPayment, type PayRequest } from "@/lib/custom-order/payments";
+import { cancelCustomOrder, extendLink, newPayToken, payState, requestRest, saveQuote, startPayment, type PayRequest } from "@/lib/custom-order/payments";
 import { normalisePhone } from "@/lib/custom-order/phone";
 import { FakeStripe } from "./helpers/fakeStripe";
 import { FakeSupabase } from "./helpers/fakeSupabase";
@@ -78,7 +78,7 @@ function makeRow(patch: Partial<CustomOrderRow> = {}): CustomOrderRow {
     customer_whatsapp: "+353871234567", delivery_country: "IE", piece_slug: null, piece_name: "Throw", size: null, colours: null,
     needed_by: null, for_whom: null, notes: null, description: "Chunky throw", item_price: 85, delivery_price: 12, delivery_method: "post",
     making_time: "3 to 4 weeks", pay_token: TOKEN, link_expires_at: linkExpiry(NOW), price_version: 1, payment_intent_id: null,
-    order_id: null, link_emailed_at: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...patch,
+    order_id: null, link_emailed_at: null, allow_split: false, deposit_amount: null, deposit_intent_id: null, deposit_paid_at: null, balance_requested_at: null, created_at: NOW.toISOString(), updated_at: NOW.toISOString(), ...patch,
   };
 }
 
@@ -90,7 +90,7 @@ const pay = (patch: Partial<PayRequest> = {}, now = NOW) =>
   startPayment(db, stripe.asStripe(), TOKEN, { ship, expectedTotalCents: 9700, priceVersion: row().price_version, ...patch }, now);
 const quote = (patch: Partial<QuoteFields> = {}): QuoteFields => ({
   customer_name: "Sarah", customer_email: null, customer_whatsapp: null, delivery_country: "IE", description: "Chunky throw",
-  item_price: 85, delivery_price: 12, delivery_method: "post", making_time: "3 to 4 weeks", ...patch,
+  item_price: 85, delivery_price: 12, delivery_method: "post", making_time: "3 to 4 weeks", allow_split: false, ...patch,
 });
 
 function setup(patch: Partial<CustomOrderRow> = {}) {
@@ -240,6 +240,117 @@ describe("the owner changes or cancels", () => {
     await saveQuote(db, () => stripe.asStripe(), { ...row() }, quote({ item_price: 90 }));
     expect(await saveQuote(db, () => stripe.asStripe(), stale, quote({ item_price: 70 }))).toMatchObject({ ok: false, status: 409 });
     expect(row().item_price).toBe(90);
+  });
+});
+
+describe("paying in two parts", () => {
+  const half = (patch: Partial<PayRequest> = {}) => pay({ half: true, expectedTotalCents: 4250, ...patch });
+  /** What the database does when the first half arrives (migration 026). */
+  const firstHalfPaid = () => {
+    const intentId = row().payment_intent_id!;
+    stripe.pay(intentId);
+    Object.assign(row(), {
+      status: "half_paid", deposit_intent_id: intentId, deposit_amount: 42.5, deposit_paid_at: NOW.toISOString(),
+      payment_intent_id: null, price_version: row().price_version + 1, order_id: row().id,
+    });
+    fake.table("orders").push({ id: row().id, delivery_address: fake.table("pending_stripe_orders").at(-1)!.delivery_address });
+  };
+  beforeEach(() => setup({ allow_split: true }));
+
+  it.each([[85, 12], [85.11, 12.35], [1, 0], [1.01, 0], [99999.99, 7]])("%d + %d: the two parts always add up to the total", (item, delivery) => {
+    const { half: h, rest } = splitAmounts(item, delivery);
+    expect(h.totalCents + rest.totalCents).toBe(customOrderAmounts({ item_price: item, delivery_price: delivery })!.totalCents);
+    expect(h.shippingEUR).toBe(0);
+    expect(rest.shippingEUR).toBe(delivery);
+    expect(rest.totalCents).toBeGreaterThanOrEqual(50);
+  });
+
+  it("the owner's switch is only on when it is sent as on", () => {
+    expect([true, "true", undefined].map((allowSplit) => (parseQuote({ ...quoteBody, allowSplit }) as { value: QuoteFields }).value.allow_split)).toEqual([true, false, false]);
+  });
+
+  it("half charges half the piece, without delivery, and stages what is left", async () => {
+    expect(await half()).toMatchObject({ ok: true, priceVersion: 1 });
+    expect(stripe.intents.get("pi_fake_1")!.amount).toBe(4250);
+    expect(fake.table("pending_stripe_orders")[0]).toMatchObject({ total_amount: 42.5, shipping_amount: 0, items: [expect.objectContaining({ payment_part: "half", order_total: 97, left_to_pay: 54.5, unit_price: 85 })] });
+  });
+
+  it("half is refused when the owner hasn't allowed it, and full can't be paid at the half price", async () => {
+    setup({ allow_split: false });
+    expect(await half()).toMatchObject({ ok: false, code: "price_changed" });
+    setup({ allow_split: true });
+    expect(await pay({ expectedTotalCents: 4250 })).toMatchObject({ ok: false, code: "price_changed" });
+    expect(stripe.createCalls).toBe(0);
+  });
+
+  it("switching from half to full, and back, leaves only one payment that can be paid", async () => {
+    const first = await half();
+    const second = await pay({ priceVersion: first.ok ? first.priceVersion : 0 });
+    expect(second).toMatchObject({ ok: true, priceVersion: 2 });
+    const third = await half({ priceVersion: second.ok ? second.priceVersion : 0 });
+    expect(third).toMatchObject({ ok: true, priceVersion: 3 });
+    expect([...stripe.intents.values()].map((i) => [i.amount, i.status])).toEqual([[4250, "canceled"], [9700, "canceled"], [4250, "requires_payment_method"]]);
+  });
+
+  it("half and full pressed at the same moment: only one can still be paid", async () => {
+    const results = await Promise.all([half(), pay()]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect([...stripe.intents.values()].filter((i) => i.status !== "canceled")).toHaveLength(1);
+  });
+
+  it("once half is paid but not recorded yet, full can't be charged on top", async () => {
+    await half();
+    stripe.pay("pi_fake_1");
+    expect(await pay()).toMatchObject({ ok: false, code: "already_paid", paymentIntentId: "pi_fake_1" });
+    expect(stripe.createCalls).toBe(1);
+  });
+
+  it("after the first half: nothing to pay until the owner asks, then exactly the rest, to the saved address", async () => {
+    await half();
+    firstHalfPaid();
+    expect(payState(row(), NOW)).toBe("half_paid");
+    expect(await pay()).toMatchObject({ ok: false, code: "half_paid" });
+
+    // Long after the first link ran out.
+    const later = new Date("2027-02-01T12:00:00Z");
+    expect(await requestRest(db, { ...row() }, later)).toMatchObject({ ok: true, row: { status: "half_paid", pay_token: TOKEN } });
+    expect(amountsFor(row(), "rest")!.totalCents).toBe(5450);
+    const blank = { ...ship, firstName: "", lastName: "", email: "", phone: "", address: "", city: "", postcode: "" };
+    expect(await pay({ expectedTotalCents: 9700, ship: blank }, later)).toMatchObject({ code: "price_changed" });
+    // Asking for "half" again changes nothing: the rest is the rest.
+    expect(await pay({ expectedTotalCents: 5450, ship: blank, half: true }, later)).toMatchObject({ ok: true, paymentIntentId: "pi_fake_2" });
+    expect(stripe.intents.get("pi_fake_2")).toMatchObject({ amount: 5450, receipt_email: "sarah@example.com" });
+    expect(fake.table("pending_stripe_orders").at(-1)).toMatchObject({
+      total_amount: 54.5, shipping_amount: 12, delivery_address: { address: "1 Test Street" }, items: [expect.objectContaining({ payment_part: "rest", left_to_pay: 0 })],
+    });
+  });
+
+  it("the price is locked and the order can't be cancelled after the first half; the rest needs it first", async () => {
+    expect(await requestRest(db, { ...row() })).toMatchObject({ ok: false, status: 409 });
+    await half();
+    firstHalfPaid();
+    expect(await saveQuote(db, () => stripe.asStripe(), { ...row() }, quote({ item_price: 200 }))).toMatchObject({ ok: false, status: 409 });
+    expect(await cancelCustomOrder(db, () => stripe.asStripe(), { ...row() })).toMatchObject({ ok: false, status: 409 });
+    expect(await extendLink(db, { ...row() })).toMatchObject({ ok: false, status: 409 });
+    expect(row()).toMatchObject({ item_price: 85, status: "half_paid" });
+  });
+
+  it("the owner switching it off cancels an unpaid half payment", async () => {
+    await half();
+    await saveQuote(db, () => stripe.asStripe(), { ...row() }, quote({ allow_split: false }));
+    expect(stripe.intents.get("pi_fake_1")!.status).toBe("canceled");
+    expect(row()).toMatchObject({ price_version: 2, allow_split: false });
+  });
+
+  it("the messages offer both, then ask only for what is left", () => {
+    const url = "https://shop.example/pay/x";
+    expect(payLinkWhatsAppMessage(makeRow({ allow_split: true }), url)).toContain("Pay in full, or €42.50 now and €54.50 when it's ready.");
+    expect(payLinkWhatsAppMessage(makeRow(), url)).not.toContain("Pay in full");
+    const paidHalf = makeRow({ allow_split: true, status: "half_paid", deposit_amount: 42.5, balance_requested_at: NOW.toISOString() });
+    for (const text of [payLinkWhatsAppMessage(paidHalf, url), payLinkEmail(paidHalf, "https://shop.example").text]) {
+      expect(text).toContain("Left to pay: €54.50 (includes €12.00 delivery)");
+      expect(text).not.toContain("Pay in full");
+    }
   });
 });
 

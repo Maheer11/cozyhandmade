@@ -1,12 +1,12 @@
-// Custom orders (table custom_orders, migration 024): the row, and the pure
+// Custom orders (table custom_orders, migrations 024 and 026): the row, and the pure
 // rules shared by the admin screens, the payment page and the API routes.
 
-import { orderAmounts, type OrderAmounts } from "@/lib/checkout/amounts";
+import { orderAmounts, toCents, type OrderAmounts } from "@/lib/checkout/amounts";
 import { EMAIL_PATTERN, PHONE_HELP, REQUEST_LIMITS, type CustomRequestPayload } from "./contact";
 import { normaliseCountry } from "./country";
 import { normalisePhone } from "./phone";
 
-export type CustomOrderStatus = "requested" | "link_sent" | "paid" | "cancelled";
+export type CustomOrderStatus = "requested" | "link_sent" | "half_paid" | "paid" | "cancelled";
 export type CustomDelivery = "post" | "pickup";
 
 export interface CustomOrderRow {
@@ -34,6 +34,14 @@ export interface CustomOrderRow {
   payment_intent_id: string | null;
   order_id: string | null;
   link_emailed_at: string | null;
+  /** The owner lets this customer pay half now and the rest later. */
+  allow_split: boolean;
+  /** Set once the first half is paid. */
+  deposit_amount: number | null;
+  deposit_intent_id: string | null;
+  deposit_paid_at: string | null;
+  /** When the owner said it's ready and asked for the rest. */
+  balance_requested_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -59,6 +67,11 @@ export function isLinkExpired(row: Pick<CustomOrderRow, "link_expires_at">, now:
   return !row.link_expires_at || new Date(row.link_expires_at).getTime() <= now.getTime();
 }
 
+/** There is something to pay on the link now (it may still have expired). */
+export function hasOpenLink(row: Pick<CustomOrderRow, "status" | "balance_requested_at">): boolean {
+  return row.status === "link_sent" || (row.status === "half_paid" && !!row.balance_requested_at);
+}
+
 /** Same short reference the order emails use, and the paid order keeps this id. */
 export function customOrderRef(id: string): string {
   return id.slice(0, 8).toUpperCase();
@@ -68,6 +81,28 @@ export function customOrderRef(id: string): string {
 export function customOrderAmounts(row: Pick<CustomOrderRow, "item_price" | "delivery_price">): OrderAmounts | null {
   if (row.item_price == null || row.delivery_price == null) return null;
   return orderAmounts(Number(row.item_price), Number(row.delivery_price));
+}
+
+/** Which payment this is: everything, the first half, or the rest. */
+export type PaymentPart = "full" | "half" | "rest";
+
+/**
+ * Half the piece price, then the rest with delivery. An odd cent goes on the
+ * first half. Must match record_custom_order_payment() in migration 026.
+ */
+export function splitAmounts(itemPrice: number, deliveryPrice: number): { half: OrderAmounts; rest: OrderAmounts } {
+  const itemCents = toCents(itemPrice);
+  const halfCents = Math.round(itemCents / 2);
+  return { half: orderAmounts(halfCents / 100, 0), rest: orderAmounts((itemCents - halfCents) / 100, deliveryPrice) };
+}
+
+/** What one payment charges, always from the saved row. Null if it isn't on offer. */
+export function amountsFor(row: CustomOrderRow, part: PaymentPart): OrderAmounts | null {
+  if (row.item_price == null || row.delivery_price == null) return null;
+  if (part === "full") return customOrderAmounts(row);
+  if (part === "half") return row.allow_split ? splitAmounts(Number(row.item_price), Number(row.delivery_price)).half : null;
+  if (row.deposit_amount == null) return null;
+  return orderAmounts((toCents(Number(row.item_price)) - toCents(Number(row.deposit_amount))) / 100, Number(row.delivery_price));
 }
 
 /** The words the owner starts from: "Chunky throw, Medium, wine red". */
@@ -136,6 +171,7 @@ export interface QuoteFields {
   delivery_price: number;
   delivery_method: CustomDelivery;
   making_time: string;
+  allow_split: boolean;
 }
 
 export function parseQuote(raw: unknown): { value: QuoteFields } | { error: string } {
@@ -171,6 +207,7 @@ export function parseQuote(raw: unknown): { value: QuoteFields } | { error: stri
     value: {
       customer_name, customer_email: email || null, customer_whatsapp, delivery_country,
       description, item_price, delivery_price, delivery_method, making_time,
+      allow_split: b.allowSplit === true,
     },
   };
 }
@@ -183,6 +220,7 @@ export function termsChanged(row: CustomOrderRow, q: QuoteFields): boolean {
     row.delivery_method !== q.delivery_method ||
     row.delivery_country !== q.delivery_country ||
     row.description !== q.description ||
-    row.making_time !== q.making_time
+    row.making_time !== q.making_time ||
+    row.allow_split !== q.allow_split
   );
 }

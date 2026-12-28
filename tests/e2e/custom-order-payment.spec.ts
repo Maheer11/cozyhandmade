@@ -9,10 +9,10 @@ import { customOrderFor, deleteCustomOrderFor, patchCustomOrder, stripeKeyWorks,
  * the link. Runs against the TEST project only (playwright.config.ts guards
  * that) and removes what it creates.
  *
- * Requires E2E_ADMIN_EMAIL in .env.test = the email of TEST_CHECKOUT_USER_ID, and migration 024.
+ * Requires E2E_ADMIN_EMAIL in .env.test = the email of TEST_CHECKOUT_USER_ID, and migrations 024 and 026.
  *
- * The last test pays with Stripe's test cards. It is skipped unless .env.test
- * has a working sk_test_ key; it also needs `stripe listen --forward-to
+ * The last two tests pay with Stripe's test cards. They are skipped unless .env.test
+ * has a working sk_test_ key; they also need `stripe listen --forward-to
  * <server>/api/payments/stripe/webhook` with its secret in STRIPE_WEBHOOK_SECRET.
  */
 
@@ -274,6 +274,75 @@ test("real Stripe test cards: declined, then paid, then paid in the admin", asyn
     expect(await customOrderFor(name)).toMatchObject({ status: "paid", payment_intent_id: declined });
     await owner.reload();
     await expect(owner.getByText(/^Paid €/)).toBeVisible();
+  } finally {
+    await deleteCustomOrderFor(name);
+    await customer.context().close();
+    await owner.context().close();
+  }
+});
+
+test("real Stripe test cards: half now, the owner asks for the rest, then paid in full", async ({ browser }) => {
+  test.skip(!(await stripeKeyWorks()), "STRIPE_SECRET_KEY in .env.test is not a working sk_test_ key.");
+  test.setTimeout(180_000);
+  const name = `E2E Half ${Date.now()}`;
+  const customer = await newPage(browser, SIZES[0].viewport);
+  const owner = await newPage(browser, SIZES[0].viewport);
+  const payWith = async (number: string) => {
+    const card = await findCardFrame(customer);
+    await expect(card.getByLabel("Security code")).toBeVisible();
+    await customer.getByLabel("I agree to the custom order terms").check();
+    await card.getByLabel("Card number").fill(number);
+    await card.getByLabel("Expiration date").fill("12/34");
+    await card.getByLabel("Security code").fill("123");
+    await customer.getByRole("button", { name: /^Pay / }).click();
+    return card;
+  };
+  try {
+    const id = await sendRequest(customer, name);
+    await openAsOwner(owner, `/admin/custom-orders/${id}`);
+    await expect(owner.getByLabel("Let the customer pay in two parts")).toBeChecked();
+    await createLink(owner, "85");
+    const link = `/pay/${(await customOrderFor(name))!.pay_token}`;
+    const total = Number((await owner.getByTestId("order-total").innerText()).replace("€", ""));
+    const rest = `€${(total - 42.5).toFixed(2)}`;
+
+    // Full is chosen first and declined; then they switch to half on the same page.
+    await customer.goto(link);
+    await fillDetails(customer);
+    await expect(customer.getByRole("radio", { name: /Pay in full/ })).toBeChecked();
+    const card = await payWith("4000000000000002");
+    await expect(customer.getByText(/declined/i).first()).toBeVisible({ timeout: 30_000 });
+    await customer.getByRole("radio", { name: /Pay half now/ }).click();
+    await expect(customer.getByRole("radio", { name: /Pay half now/ })).toBeChecked();
+    await expect(customer.getByRole("button", { name: /^Pay €42\.50/ })).toBeVisible();
+    await card.getByLabel("Card number").fill("4242424242424242");
+    await customer.getByRole("button", { name: /^Pay / }).click();
+    await expect(customer.getByRole("heading", { name: "Thank you, Test!" })).toBeVisible({ timeout: 45_000 });
+    await expect(customer.getByText(`${rest} left to pay`)).toBeVisible();
+    expect((await customOrderFor(name))!.status).toBe("half_paid");
+
+    // Nothing to pay on the link until the owner asks.
+    await customer.goto(link);
+    await expect(customer.getByRole("heading", { name: "Your first half is paid" })).toBeVisible();
+    await owner.goto("/admin/orders");
+    await expect(owner.getByRole("link", { name: `Half paid, ${rest} left` }).first()).toBeVisible();
+    await owner.goto(`/admin/custom-orders/${id}`);
+    await expect(owner.getByTestId("left-to-pay")).toHaveText(rest);
+    await owner.getByRole("button", { name: /^Ready: ask for the rest/ }).click();
+    await expect(owner.getByRole("link", { name: "Send on WhatsApp" })).toBeVisible({ timeout: 30_000 });
+    await expectNoSidewaysScroll(owner);
+
+    // The rest: no address asked for, and none shown.
+    await customer.reload();
+    await expect(customer.getByTestId("pay-left")).toHaveText(rest);
+    await expect(customer.getByLabel("Street Address")).toHaveCount(0);
+    expect(await customer.content()).not.toContain("1 Test Street");
+    await expectNoSidewaysScroll(customer);
+    await payWith("4242424242424242");
+    await expect(customer.getByRole("heading", { name: "Thank you, you're all paid!" })).toBeVisible({ timeout: 45_000 });
+    expect((await customOrderFor(name))!.status).toBe("paid");
+    await owner.reload();
+    await expect(owner.getByText(`Paid €${total.toFixed(2)}`)).toBeVisible();
   } finally {
     await deleteCustomOrderFor(name);
     await customer.context().close();

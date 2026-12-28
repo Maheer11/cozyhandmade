@@ -6,7 +6,7 @@ import { isAdminEmail } from "@/lib/auth/isAdmin";
 import { siteUrlFrom } from "@/lib/subscribe/service";
 import { createClient } from "@/lib/supabase/server";
 import { emailPayLink, payUrl } from "./link-email";
-import type { CustomOrderRow } from "./orders";
+import { hasOpenLink, type CustomOrderRow } from "./orders";
 
 /** A 401 response, or null for an admin. Call before touching the database. */
 export async function refuseNonAdmin(): Promise<NextResponse | null> {
@@ -36,7 +36,7 @@ export async function reply(db: SupabaseClient, request: Request, order: CustomO
   const row = sent?.row ?? order;
   const body: CustomOrderReply = {
     order: row,
-    payUrl: row.pay_token && row.status === "link_sent" ? payUrl(site, row.pay_token) : null,
+    payUrl: row.pay_token && hasOpenLink(row) ? payUrl(site, row.pay_token) : null,
     ...(sent ? { emailed: sent.sent } : {}),
   };
   return NextResponse.json(body);

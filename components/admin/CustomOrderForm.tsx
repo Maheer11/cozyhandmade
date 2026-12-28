@@ -18,6 +18,7 @@ import {
   defaultDescription,
   isLinkExpired,
   parseEuro,
+  splitAmounts,
   type CustomDelivery,
   type CustomOrderRow,
 } from "@/lib/custom-order/orders";
@@ -64,6 +65,8 @@ export default function CustomOrderForm({ order: initial, payUrl: initialUrl, la
     itemPrice: price(initial?.item_price ?? lastPrice),
     deliveryPrice: price(initial?.delivery_price),
     makingTime: initial?.making_time ?? "",
+    // On for a new price (owner, 2026-12-28); after that, whatever was saved.
+    allowSplit: initial?.pay_token ? initial.allow_split : true,
   });
   const [grams, setGrams] = useState<number | null>(null);
   const [ownTime, setOwnTime] = useState(!!initial?.making_time && !(MAKING_TIMES as readonly string[]).includes(initial.making_time));
@@ -79,6 +82,7 @@ export default function CustomOrderForm({ order: initial, payUrl: initialUrl, la
   const item = parseEuro(f.itemPrice);
   const delivery = pickup ? 0 : parseEuro(f.deliveryPrice);
   const total = item != null && delivery != null ? item + delivery : null;
+  const split = item != null && item >= 1 && delivery != null ? splitAmounts(item, delivery) : null;
   const live = order?.status === "link_sent" && url;
   const expired = order ? order.status === "link_sent" && isLinkExpired(order) : false;
   const willEmail = !live && !!f.email.trim();
@@ -260,6 +264,17 @@ export default function CustomOrderForm({ order: initial, payUrl: initialUrl, la
           <span className="text-sm font-medium">Total</span>
           <span data-testid="order-total" className="text-2xl font-semibold tabular-nums">{total == null ? "–" : eur(total)}</span>
         </div>
+        <label htmlFor={`${id}-split`} className="mt-4 flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-gray-400 bg-white px-3 py-3">
+          <input id={`${id}-split`} type="checkbox" checked={f.allowSplit} onChange={(e) => set({ allowSplit: e.target.checked })} className="h-6 w-6 shrink-0 accent-[#8B2035]" />
+          <span className="text-sm font-medium text-gray-900">Let the customer pay in two parts</span>
+        </label>
+        <p data-testid="split-preview" className="mt-2 text-sm text-gray-600">
+          {!f.allowSplit
+            ? "The customer pays the full amount now."
+            : split
+              ? `They choose: ${eur(split.half.totalEUR + split.rest.totalEUR)} now, or ${eur(split.half.totalEUR)} now and ${eur(split.rest.totalEUR)} when it's ready${split.rest.shippingEUR > 0 ? ", with delivery" : ""}.`
+              : "They choose: pay in full, or half now and the rest when it's ready."}
+        </p>
         <p role="alert" className="empty:hidden mt-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>
         <button type="submit" disabled={!!busy || !!blocked} className={`${live ? SECOND : MAIN} mt-3`}>
           {busy === "save" ? "Saving…" : live ? "Save changes" : willEmail ? "Create and email link" : "Create link"}

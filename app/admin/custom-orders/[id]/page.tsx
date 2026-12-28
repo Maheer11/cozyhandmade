@@ -3,13 +3,14 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import CustomOrderForm from "@/components/admin/CustomOrderForm";
+import RestPanel from "@/components/admin/RestPanel";
 import { TERMS_MISSING_MESSAGE, customOrderTermsMissing } from "@/config/custom-order-terms";
 import { loadCustomOrder } from "@/lib/custom-order/admin";
 import { STATUS_STYLE, statusLabel, timeAgo } from "@/lib/custom-order/admin-labels";
 import { countryLabel } from "@/lib/custom-order/country";
 import { payUrl } from "@/lib/custom-order/link-email";
 import { eur } from "@/lib/custom-order/messages";
-import { customOrderRef, type CustomOrderRow } from "@/lib/custom-order/orders";
+import { customOrderRef, hasOpenLink, type CustomOrderRow } from "@/lib/custom-order/orders";
 import { siteUrlFrom } from "@/lib/subscribe/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -71,9 +72,16 @@ export default async function AdminCustomOrderPage({ params, searchParams }: Pag
         </p>
       </section>
 
-      {order.status === "paid" ? (
+      {order.status === "half_paid" ? (
+        <RestPanel
+          order={order}
+          payUrl={order.pay_token && hasOpenLink(order) ? payUrl(site, order.pay_token) : null}
+          blocked={customOrderTermsMissing() ? TERMS_MISSING_MESSAGE : null}
+        />
+      ) : order.status === "paid" ? (
         <section className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900">
           <p className="text-base font-semibold">Paid {eur(Number(order.item_price) + Number(order.delivery_price))}</p>
+          {order.deposit_amount != null && <p className="mt-1">Paid in two parts, both received.</p>}
           <p className="mt-1">{order.description} · {order.making_time}</p>
           <Link href="/admin/orders" className="mt-2 inline-flex min-h-11 items-center font-medium underline underline-offset-2">
             Open Orders to mark it shipped
