@@ -242,7 +242,7 @@ export default function StripeCardForm({
       {/* Accordion with the card form already open: on a narrow screen the
           default tab layout puts payment-method tabs across the top, which
           wrap awkwardly and push the card fields below the fold. */}
-      <PaymentElement options={{ layout: { type: "accordion", defaultCollapsed: false } }} />
+      <PaymentElement options={{ layout: { type: "accordion", defaultCollapsed: false }, paymentMethodOrder: ["apple_pay", "card"] }} />
 
       <div className="mt-4">
         {terms}
